@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en" data-mode="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpendCairn: shortlisted design in four colour themes</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="gallery.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="themes.css">
+</head>
+<body>
+<header class="bar">
+  <strong>SpendCairn colour themes</strong>
+  <div class="ctl" role="group" aria-label="Which theme to show" id="themes"></div>
+  <div class="ctl" role="group" aria-label="Light or dark">
+    <button data-set="light" aria-pressed="true">Light</button><button data-set="dark" aria-pressed="false">Dark</button>
+  </div>
+</header>
+<div class="wrap">
+  <nav id="toc" aria-label="Screens"></nav>
+  <main id="main"></main>
+</div>
+<script src="data.js"></script>
+<script src="screens.js"></script>
+<script src="gallery.js"></script>
+</body>
+</html>

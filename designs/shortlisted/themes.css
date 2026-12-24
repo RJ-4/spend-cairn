@@ -1,0 +1,26 @@
+/* The four colour themes. This is the only file with app colours in it: layout, type and components
+   live in app.css and are the same for every theme.
+
+   --bg page   --sf raised surface (bottom bar, cards)   --soft control and icon background
+   --ink text   --mute secondary text   --line rules   --edge outlines of controls (3:1 or better)
+   --act main action and selection, --on text on it
+   --acc the add button, --onacc icon on it   --rule the strong rule above and below tables
+   --pc your own chat messages, --onpc text on them
+   --red error text   --dg danger fill, --ondg text on it
+   --gr the ground under the stones   --s1..--s5 stones   --h1..--h4 calendar shades, --t3 and --t4 text on the two darkest */
+
+/* River: slate, moss and mist, with lichen yellow. From Cairn. */
+.t-river{--bg:#E9EFF0;--sf:#F8FAFA;--soft:#DAE3E5;--ink:#1A2932;--mute:#475B66;--line:#C3CFD3;--edge:#6C808A;--act:#1F3A47;--on:#fff;--acc:#E3C038;--onacc:#1A2932;--rule:#1F3A47;--pc:#B3CEDB;--onpc:#14242D;--red:#A02B27;--dg:#A02B27;--ondg:#fff;--gr:#C6D1CF;--s1:#405360;--s2:#845E4C;--s3:#8FA07C;--s4:#7E95A1;--s5:#9FA59C;--h1:#D3DFE3;--h2:#AFC3CB;--h3:#557180;--h4:#1F3A47;--t3:#fff;--t4:#fff}
+[data-mode=dark] .t-river{--bg:#131B20;--sf:#1C272E;--soft:#26343C;--ink:#E8EFF1;--mute:#A3B5BE;--line:#34444D;--edge:#758A95;--act:#A9CCDC;--on:#13222A;--acc:#DDBB3A;--onacc:#1A2932;--rule:#8FA6B1;--pc:#38596A;--onpc:#E8F2F6;--red:#F3A79F;--dg:#B8443D;--ondg:#fff;--gr:#2A383F;--s1:#6F8793;--s2:#A07561;--s3:#A6B896;--s4:#93ABB7;--s5:#B9BFB5;--h1:#263740;--h2:#38505C;--h3:#86A3B0;--h4:#CFE0E7;--t3:#0F1A20;--t4:#0F1A20}
+
+/* Khata: ink blue on account-book paper, with red cloth and red ruling. From Khata. */
+.t-khata{--bg:#FFFDF7;--sf:#FBF6EA;--soft:#F4ECDC;--ink:#1C2A63;--mute:#565D82;--line:#EBC9CD;--edge:#7C81A3;--act:#1F2E6E;--on:#fff;--acc:#B01E33;--onacc:#fff;--rule:#B01E33;--pc:#DDE2F6;--onpc:#1C2A63;--red:#A3152C;--dg:#A3152C;--ondg:#fff;--gr:#EFD9DA;--s1:#2B3A7D;--s2:#B23A4B;--s3:#7584C0;--s4:#D8929A;--s5:#AFA9C9;--h1:#E1E5F7;--h2:#BAC4EC;--h3:#5A6BB8;--h4:#1F2E6E;--t3:#fff;--t4:#fff}
+[data-mode=dark] .t-khata{--bg:#10142A;--sf:#1A1F3A;--soft:#242A48;--ink:#DDE2FF;--mute:#A9ADCB;--line:#4A303D;--edge:#8186A8;--act:#B9C5FF;--on:#141B42;--acc:#C93A4D;--onacc:#fff;--rule:#D9606F;--pc:#2E3868;--onpc:#E6EAFF;--red:#FF9FAA;--dg:#BA3449;--ondg:#fff;--gr:#38242E;--s1:#6B7CCB;--s2:#C95765;--s3:#94A1DA;--s4:#E0A0A8;--s5:#C3BED6;--h1:#262C4D;--h2:#38427A;--h3:#8493DE;--h4:#CBD4FF;--t3:#10132A;--t4:#10132A}
+
+/* Lagoon: deep teal and sea green, with coral. From Material. */
+.t-lagoon{--bg:#F2FAF9;--sf:#FFFFFF;--soft:#DDEEED;--ink:#10201F;--mute:#3F5453;--line:#C0D6D4;--edge:#647D7B;--act:#00626A;--on:#fff;--acc:#F58B6C;--onacc:#2B0E05;--rule:#00626A;--pc:#B9E7E8;--onpc:#002225;--red:#B3261E;--dg:#B3261E;--ondg:#fff;--gr:#C4E0DC;--s1:#0B5F66;--s2:#D8745A;--s3:#449088;--s4:#E0B04F;--s5:#86B1B5;--h1:#D3ECEB;--h2:#9FD2D2;--h3:#227A7F;--h4:#004B52;--t3:#fff;--t4:#fff}
+[data-mode=dark] .t-lagoon{--bg:#0C1615;--sf:#152221;--soft:#1F3130;--ink:#DEEAE9;--mute:#A6BBB9;--line:#2F4543;--edge:#738C8A;--act:#82D5DA;--on:#00363A;--acc:#F2916F;--onacc:#2B0E05;--rule:#4FA9AE;--pc:#0C4D52;--onpc:#D3F5F6;--red:#FFB0A6;--dg:#B5372D;--ondg:#fff;--gr:#1E3836;--s1:#3E959B;--s2:#E8967D;--s3:#73BCB4;--s4:#F0C566;--s5:#A3C4C6;--h1:#17383A;--h2:#1F5558;--h3:#5CB6BB;--h4:#B4ECEF;--t3:#00201F;--t4:#00201F}
+
+/* Jamun: plum and lilac, with marigold. From Tiles. */
+.t-jamun{--bg:#FBF7FC;--sf:#FFFFFF;--soft:#EFE6F2;--ink:#2A1233;--mute:#624F6C;--line:#DDCEE3;--edge:#8A7694;--act:#4B1D5C;--on:#fff;--acc:#F6B419;--onacc:#2A1233;--rule:#4B1D5C;--pc:#DFC0EB;--onpc:#2F1339;--red:#B3202B;--dg:#B3202B;--ondg:#fff;--gr:#E3D5E8;--s1:#5A2A6B;--s2:#B34A7F;--s3:#9C7FB8;--s4:#E09F27;--s5:#DD9DB6;--h1:#EEE1F3;--h2:#D4B7E0;--h3:#8D55A5;--h4:#4B1D5C;--t3:#fff;--t4:#fff}
+[data-mode=dark] .t-jamun{--bg:#180D1D;--sf:#24162B;--soft:#33213C;--ink:#F5ECF8;--mute:#BDABC6;--line:#46304F;--edge:#907B9B;--act:#E6C3F3;--on:#35124A;--acc:#F6B419;--onacc:#2A1233;--rule:#A97BBD;--pc:#54306A;--onpc:#F8ECFD;--red:#FFA59B;--dg:#BC3038;--ondg:#fff;--gr:#38243F;--s1:#9560AB;--s2:#CC6B9A;--s3:#B9A0D0;--s4:#EDB347;--s5:#E3AABF;--h1:#33203D;--h2:#533465;--h3:#B583CB;--h4:#EBCDF6;--t3:#1C0A24;--t4:#1C0A24}
