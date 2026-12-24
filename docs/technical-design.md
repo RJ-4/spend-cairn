@@ -129,7 +129,7 @@ There are four public GitHub repositories. `spend-cairn` holds everything shared
 
 ```
 spend-cairn/               shared repository
-  docs/                    intent, spec, design, decisions
+  docs/                    intent, spec, design, plan, decisions
   infra/                   Terraform, Compose files, Caddy configuration
   .gitignore               ignores the three folders below
   spend-cairn-api/         own repository: Spring Boot backend
@@ -579,35 +579,7 @@ You want to follow the code and architecture closely, so every change is made in
 
 ## 14. Build order
 
-**Before starting:** create an AWS account with budget alerts and a Google Cloud project. Android Studio, PostgreSQL 19 and the four GitHub repositories (section 2.3) are ready. A Claude Console workspace and LangSmith account are needed from R3.
-
-**R1 Core tracking**
-1. Repositories and a minimal backend, AI service and app that run on your PC
-2. Pipelines and scans
-3. AWS server with all containers, HTTPS on the IP address (T6), and the app talking to it
-4. **Memory test (T3).** The AI service has no features yet, but loads its real libraries.
-5. Database, row security, Google login, sessions, privacy notice
-6. Expenses, money rules and expense list
-7. Home screen
-8. Profile, account deletion, update check
-9. Rate limits, backup and restore test, load test, security check
-
-**R2 Analysis and admin**
-1. Breakdown, trend, comparison
-2. Admin screens, blocking, maintenance mode, log out all
-3. Google developer registration, sign-up emails, open sign-up up to 10 accounts
-
-**R3 AI categorization**
-1. Redaction and its tests, before any real AI call
-2. Limits and spending cap
-3. Tracing and its test
-4. Categorization, accuracy test, new privacy notice
-
-**R4 Chat assistant**
-1. Thin version with one question type, to measure speed (T7)
-2. Search and totals, with cards and the amount check
-3. Drafts and confirmation
-4. Chat test set, per-user switch, updated notice
+The build order, with the proof each step needs, is in [plan.md](plan.md).
 
 ---
 
