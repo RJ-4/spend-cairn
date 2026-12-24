@@ -512,13 +512,17 @@ Text in expenses could try to give the AI instructions. The protection does not 
 
 **Pipelines (GitHub Actions)**
 
+Each repository has its own `.github/workflows/ci.yml`, which runs on every push.
+
+In all four repositories, Gitleaks checks the full history for secrets. This runs after the push, when a secret would already be public, so it is only a safety net. A Git hook on your PC runs Gitleaks before each commit, and GitHub blocks pushes that contain secrets it recognises. A secret that still gets through must be replaced, not just deleted.
+
 In `spend-cairn-api`, `spend-cairn-android` and `spend-cairn-ai`, each for its own code:
-1. Build and test.
-2. Scan: Semgrep (code), Trivy (dependencies and images), Gitleaks (secrets). Critical or high findings stop the build.
+1. Build, run all tests and publish a test report.
+2. Scan: Semgrep (code), Trivy (dependencies and images). Critical or high findings stop the build.
 3. For the backend and AI service only: build the server image and store it in Amazon's registry (ECR), using short-lived AWS access instead of stored keys.
 
 In `spend-cairn`, which deploys both server images:
-1. Scan the infrastructure files with Trivy and Gitleaks.
+1. Scan the infrastructure files with Trivy.
 2. **After you approve,** the server pulls the image versions named in the Compose file, runs database migrations and restarts. Expect a short interruption.
 
 The Compose file names exact image versions, so it records which backend and AI service run together. Rolling back means deploying the previous image. Each migration must therefore also work with the previous version of the backend.
