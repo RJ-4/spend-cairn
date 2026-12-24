@@ -138,7 +138,7 @@ spend-cairn/               shared repository
     evals/                 AI test sets (made-up data only)
 ```
 
-**Where documents go:** anything that describes what the app does, or affects more than one repository, goes in `spend-cairn/docs/`. Each of the other repositories has a README with its purpose, how to run and test it, and a link to the shared documents. Notes that matter only to that code also stay there. The API reference is generated from the code in `spend-cairn-api`.
+**Where documents go:** anything that describes what the app does, or affects more than one repository, goes in `spend-cairn/docs/`. Each of the other repositories has a README with its purpose, how to run and test it, and a link to the shared documents. Notes that matter only to that code also stay there. The API reference is generated from the code in `spend-cairn-api`. Each repository also has an `AGENTS.md` with the rules for coding agents, which is updated together with the code.
 
 **Because the repositories are public,** they must never contain passwords, keys, the app's signing key, Terraform state, database backups, or real names, email addresses or expenses. Only the code and documents are public. The app itself is still shared only with family and friends.
 

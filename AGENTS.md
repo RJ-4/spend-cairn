@@ -1,0 +1,69 @@
+# AGENTS.md
+
+Instructions for coding agents working on SpendCairn, a personal expense tracker for users in India. It is a private, non-commercial hobby project for up to 10 family members and friends.
+
+This file holds the rules for all four repositories. Each of the other three has its own `AGENTS.md` for its code.
+
+## Where things are
+
+| Path | Contents |
+|---|---|
+| `docs/spec.md` | What the app must do. Requirements have IDs such as MON-5. |
+| `docs/technical-design.md` | How it is built, tested and deployed, and the build order (section 14) |
+| `docs/intent.md` | The original idea. The other two documents win where they differ. |
+| `designs/final/` | The chosen look of the app. The other folders in `designs/` are earlier options. |
+| `spend-cairn-api/`, `spend-cairn-android/`, `spend-cairn-ai/` | Separate Git repositories, cloned here and ignored by this one. Run Git commands inside the right folder. |
+
+Read the parts of the specification and design that cover your task before you plan it.
+
+## How we work
+
+The owner follows every change closely, to learn from the project.
+
+1. Before coding, explain briefly what will change, why, and in which files.
+2. Keep to one idea per change, small enough to read in one sitting.
+3. Afterwards, give a summary, how to run it, and the real test results, including failures.
+4. Do not commit, push or deploy until the owner approves.
+5. Work on a branch and open a pull request. `main` is protected, and the owner merges.
+6. Explain the reason in the commit message, not just the change.
+7. If a change affects the design, update `docs/technical-design.md` too. If the code is in another repository, open two pull requests that mention each other.
+8. Record important choices in `docs/decisions/`: the problem, the options and the decision.
+
+Build only what the specification or the owner asks for. Suggest extras instead of adding them. Prefer cheap, simple options without long commitments.
+
+## Rules for every repository
+
+- **The repositories are public.** Never add passwords, keys, Terraform state, backups, or real names, email addresses or expenses. Use made-up test data.
+- **Logs** never contain personal data, expenses or chats (SEC-6).
+- **Money** is stored and calculated as whole paise, never as floating-point numbers.
+- **The backend decides.** It holds the rules and calculates every total. The app and the AI service do not.
+- **Tests** come with the code they check. Name the requirement ID in the test when there is one. Never weaken or skip a test to make it pass.
+- **Writing:** use plain, short English in documents, comments and messages.
+
+## Commands
+
+This repository has no code to build or test. CI checks the full Git history for secrets. To run the same check here:
+
+```
+gitleaks git --redact --no-banner --verbose .
+```
+
+## Keeping the AGENTS.md files current
+
+Updating these files is part of every change, not a separate task. Before you call a change finished, compare it with the `AGENTS.md` of each repository you touched, and make any update in the same pull request.
+
+| When this happens | Do this |
+|---|---|
+| A build, run or test command is added or changes | Update "Commands", after running the command yourself |
+| A module or important folder is added, moved or removed | Update the layout |
+| Tests get a new pattern, helper or setup step | Add it under "Testing" |
+| The owner corrects you, or something fails in a surprising way that could happen again | Add a rule that prevents it, with the reason, in the section it belongs to |
+| A statement here is wrong or out of date | Correct or delete it now |
+| A test or tool now enforces a rule | Delete the rule here |
+
+- **Add only what helps the next task** and is not quickly visible in the code. No change logs, feature lists or plans.
+- **Write only what you have checked.** Do not describe code that does not exist yet as if it did.
+- **Put it in one place.** Rules for all repositories go here. Rules for one repository go in its own file. Link to the specification and design instead of copying them.
+- **Keep each file under 150 lines.** Merge or remove older lines to make room.
+- **Do not remove or loosen a rule** about approval, privacy, security or money unless the owner asks. Suggest it instead.
+- **Report it.** In your summary, say what you changed in `AGENTS.md`, or that nothing needed changing.
