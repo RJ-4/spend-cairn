@@ -117,7 +117,7 @@ A 1 GB swap file absorbs short peaks. The R1 test passes if no container is kill
 | Backend | Java 25 (LTS), Spring Boot 4.2 (free support until 31 December 2027), Spring Security 7, Flyway |
 | AI service | Python 3.13, FastAPI, LangGraph, `langchain-anthropic` |
 | AI model | `claude-haiku-5-5` at low effort, set by configuration |
-| Database | PostgreSQL 18 |
+| Database | PostgreSQL 19, the same major version on your PC, in the pipeline and on the server |
 | Hosting | Docker Compose on EC2 (ARM), Terraform for AWS resources |
 | Tests | JUnit, pytest, Compose UI tests, k6 |
 
@@ -125,7 +125,7 @@ Pin exact versions when each part is set up.
 
 ### 2.3 Repositories
 
-There are four private GitHub repositories. `spend-cairn` holds everything shared, and the other three are cloned inside its folder:
+There are four public GitHub repositories. `spend-cairn` holds everything shared, and the other three are cloned inside its folder:
 
 ```
 spend-cairn/               shared repository
@@ -140,6 +140,8 @@ spend-cairn/               shared repository
 
 **Where documents go:** anything that describes what the app does, or affects more than one repository, goes in `spend-cairn/docs/`. Each of the other repositories has a README with its purpose, how to run and test it, and a link to the shared documents. Notes that matter only to that code also stay there. The API reference is generated from the code in `spend-cairn-api`.
 
+**Because the repositories are public,** they must never contain passwords, keys, the app's signing key, Terraform state, database backups, or real names, email addresses or expenses. Only the code and documents are public. The app itself is still shared only with family and friends.
+
 Backend modules: `auth`, `user`, `expense`, `reporting`, `ai` (redaction, limits, categorization), `chat`, `admin`, `common`. Spring Modulith tests check that modules use each other only through their public interfaces.
 
 ### 2.4 What you need on your PC
@@ -147,8 +149,8 @@ Backend modules: `auth`, `user`, `expense`, `reporting`, `ai` (redaction, limits
 | Tool | Status | Used for |
 |---|---|---|
 | Git, Java 25, uv (Python) | Installed | uv can also fetch Python 3.13 |
-| **Android Studio** | Not found, install it | Building and running the app. It includes the Android tools and an emulator. |
-| **PostgreSQL 18 for Windows** | Not found, install it | Running and testing the backend locally |
+| Android Studio | Installed | Building and running the app. It includes the Android tools and an emulator. |
+| PostgreSQL 19 for Windows | Installed | Running and testing the backend locally |
 | Gradle | Not needed | The project includes a script that downloads it |
 | Node | Not needed | There is no website |
 | **Docker** | **Not needed** | Used only on the server. GitHub builds the server images. |
@@ -572,7 +574,7 @@ You want to follow the code and architecture closely, so every change is made in
 
 ## 14. Build order
 
-**Before starting:** install Android Studio and PostgreSQL 18, and create the four private GitHub repositories (section 2.3), an AWS account with budget alerts, and a Google Cloud project. A Claude Console workspace and LangSmith account are needed from R3.
+**Before starting:** create an AWS account with budget alerts and a Google Cloud project. Android Studio, PostgreSQL 19 and the four GitHub repositories (section 2.3) are ready. A Claude Console workspace and LangSmith account are needed from R3.
 
 **R1 Core tracking**
 1. Repositories and a minimal backend, AI service and app that run on your PC
@@ -616,4 +618,4 @@ Checked on 23 December 2026.
 - LangSmith: [pricing](https://www.langchain.com/pricing), [billing limits](https://docs.langchain.com/langsmith/billing), [hiding data](https://docs.langchain.com/langsmith/mask-inputs-outputs)
 - [Spring Boot support dates](https://endoflife.date/spring-boot)
 
-**Not confirmed:** when Google's registration rule reaches India, and which Caddy release first fully supports IP certificates. We test the second one early in R1.
+**Not confirmed:** when Google's registration rule reaches India, which Caddy release first fully supports IP certificates, and how well Flyway works with PostgreSQL 19. On 24 December 2026 its documentation listed support only up to version 18. We test the last two early in R1.
