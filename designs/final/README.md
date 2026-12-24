@@ -1,0 +1,74 @@
+# Final design
+
+The chosen look of the SpendCairn Android app: the **Taxi** theme, Mumbai's black and yellow on plain white and grey. Use this folder as the reference when building the app's screens.
+
+If a mockup and the [specification](../../docs/spec.md) disagree about what the app does, the specification wins. All names and expenses are made up.
+
+## What is here
+
+| File | Use it for |
+|---|---|
+| `screens/*.png` | How each screen looks, light on the left and dark on the right. Scrolling screens are shown at full length. |
+| `theme.css` | Every colour, with its purpose, for light and dark |
+| `app.css` | Sizes, spacing, type and shapes |
+| `screens.js` | How each screen is put together, and the stone shapes |
+| `data.js` | Icons, wording and sample data |
+| `index.html` | All screens in a browser |
+
+The pictures are made from the mockup. After changing the mockup, take them again.
+
+## Rules for the app
+
+- **Size:** each phone is 360 x 800 dp. One CSS pixel is 1 dp, or 1 sp for text. The status bar and the gesture bar are only drawn for realism.
+- **Type:** Laila for headings and large amounts, Hind for everything else. The ₹ sign is always Hind, also next to Laila digits. The font files here are WOFF2, which Android cannot use, so the app needs the TTF versions from Google Fonts.
+- **Selection and main buttons:** black with yellow in light mode, yellow with black in dark mode. The add button follows the same rule.
+- **Deleting and blocking:** yellow with black text, never red. In dark mode this matches normal buttons, so the wording must make the action clear.
+- **Red:** only for error text, the outline of the wrong field, and the "Delete account" link on Profile.
+- **Shapes:** controls have 8 dp corners. Only stones, avatars, category icons and the add button are pebble-shaped.
+- **Amounts:** Indian grouping, paise hidden when zero. In the largest amounts, paise are smaller.
+- **Stones:** on Home there is one stone per category, largest at the bottom. Width follows the square root of the amount, so small categories stay visible. `TONE` in `screens.js` gives each category its stone colour.
+
+## Screens
+
+| Picture | Screen | Note |
+|---|---|---|
+| `login` | Login | One line covers age and the privacy notice, instead of a separate screen |
+| `home` | Home | |
+| `empty` | Home, empty period | |
+| `list` | Expense list | "of ₹3,000" appears only when it differs from the user's own expense |
+| `filter` | Period and category filter | |
+| `add` | Add expense | Paid less, shared, category and notes are collapsed |
+| `plain` | Edit expense, not shared | Most expenses look like this |
+| `edit` | Edit expense, with a shared cost | The strip under the amount appears only when an expense is shared or discounted |
+| `less` | Edit expense, paid less than the bill | Nothing is expected back, so there is no repayment choice |
+| `err` | Invalid amount | The message sits under the amount it is about |
+| `off` | No connection while saving | What was typed stays, and Save becomes Retry |
+| `del` | Delete confirmation | |
+| `conflict` | Changed elsewhere | |
+| `breakdown` | Analysis, breakdown | |
+| `trend` | Analysis, trend | The current month's bar is striped because it is not over |
+| `compare` | Analysis, comparison | |
+| `chatAdd` | Add by chat | Only the Confirm button saves, never a message |
+| `chatEdit` | Change by chat | Shows old and new amounts |
+| `chatPick` | Several matches, then delete | |
+| `chatAsk` | Ask a question | |
+| `profile` | Profile | |
+| `delacc` | Delete account | Looks the same in light and dark |
+| `admin` | Admin overview | |
+| `user` | One user, for admins | |
+| `update` | Update required | |
+| `noconn` | No connection | |
+| `notopen` | Not open yet | |
+| `full` | All places taken | Ten stones for ten accounts |
+| `maint` | Maintenance | |
+
+## Not designed yet
+
+Decide these when building the screen they belong to:
+
+- Loading
+- Choosing the period on Home, and picking custom dates
+- Choosing a category in the expense form
+- An expense list with no results, and "No earlier data" in the comparison
+- The full privacy notice
+- Changing the display name
