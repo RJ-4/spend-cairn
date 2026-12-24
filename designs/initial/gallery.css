@@ -1,0 +1,34 @@
+/* The comparison page around the phones. Kept plain so the designs stand out. */
+:root{--pg:#fff;--tx:#202124;--sub:#5a5f66;--ln:#d5d8dc;--hi:#202124;--hit:#fff}
+:root[data-mode=dark]{--pg:#2a2c30;--tx:#f1f2f4;--sub:#b9bdc4;--ln:#4a4e55;--hi:#f1f2f4;--hit:#202124}
+*{box-sizing:border-box}
+html{scroll-padding-top:70px}
+body{margin:0;background:var(--pg);color:var(--tx);font:15px/1.5 'Roboto Flex',sans-serif}
+.bar{position:sticky;top:0;z-index:10;background:var(--pg);border-bottom:1px solid var(--ln);display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;padding:10px 20px}
+.bar strong{margin-right:auto;font-size:17px;font-weight:600}
+.ctl{display:flex;border:1px solid var(--ln);border-radius:6px;overflow:hidden}
+.ctl button{font:inherit;border:0;background:none;color:inherit;padding:6px 13px;cursor:pointer}
+.ctl button+button{border-left:1px solid var(--ln)}
+.ctl button[aria-pressed=true]{background:var(--hi);color:var(--hit)}
+:focus-visible{outline:3px solid #2f7de1;outline-offset:2px}
+.wrap{display:grid;grid-template-columns:168px minmax(0,1fr)}
+#toc{position:sticky;top:55px;align-self:start;height:calc(100vh - 55px);overflow-y:auto;padding:14px 6px 30px 20px;font-size:14px}
+#toc b{display:block;margin:12px 0 2px;font-weight:600}
+#toc a{display:block;color:var(--sub);text-decoration:none;padding:2px 0}
+#toc a:hover{color:var(--tx);text-decoration:underline}
+main{padding:16px 20px 80px;min-width:0}
+.intro{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:18px;margin-bottom:8px}
+.intro h2{font-size:19px;margin:0 0 4px;font-weight:600}
+.intro p{margin:0 0 8px;color:var(--sub)}
+.intro p b{color:var(--tx);font-weight:600}
+.lead{max-width:76ch;margin:0 0 20px}
+section{border-top:1px solid var(--ln);padding:20px 0 34px}
+section h2{font-size:21px;margin:0;font-weight:600}
+section>p{margin:2px 0 16px;color:var(--sub);max-width:80ch}
+.row{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:18px}
+.row.wide{grid-template-columns:repeat(auto-fill,minmax(calc(360px*var(--z)),1fr))}
+figure{margin:0;min-width:0}
+figure .ph{zoom:var(--z);box-shadow:0 0 0 1px var(--ln),0 0 0 7px #17181a,0 0 0 8px var(--ln);margin:8px}
+figcaption{padding:8px 4px 0;font-size:14px;color:var(--sub);max-width:calc(376px*var(--z))}
+figcaption b{color:var(--tx);font-weight:600}
+@media(max-width:900px){.wrap{display:block}#toc{display:none}.row,.intro{overflow-x:auto;grid-template-columns:repeat(var(--n),minmax(270px,1fr))}}

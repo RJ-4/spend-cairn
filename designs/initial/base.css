@@ -1,0 +1,29 @@
+/* Phone frame and resets used by all four directions. Each phone is 360 x 800 dp, a common Android size. */
+.ph{position:relative;width:360px;height:800px;overflow:hidden;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);border-radius:30px;font-size:15px;line-height:1.4;-webkit-font-smoothing:antialiased;text-align:left}
+.ph *{box-sizing:border-box;margin:0;padding:0}
+.ph i,.ph em{font-style:normal}
+.ph small{font-size:13px}
+.ph label{display:block}
+.ph .ic{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.sb{height:30px;flex:none;display:flex;justify-content:space-between;align-items:center;padding:4px 20px 0 22px!important;font-size:13px;font-weight:600;position:relative;z-index:3}
+.gs{height:20px;flex:none;display:grid;place-items:center;position:relative;z-index:3}
+.gs i{width:110px;height:4px;border-radius:4px;background:currentColor;opacity:.75}
+.scroll{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none}
+.scroll::-webkit-scrollbar{display:none}
+.ph .ib{width:44px;height:44px;display:grid;place-items:center;flex:none}
+.ph .dim{opacity:.35}
+.ph .g{flex:1;min-width:0}
+.ph .caret{display:inline-block;width:2px;height:1em;background:var(--act);vertical-align:-.12em;margin-left:3px}
+.ph .scrim{position:absolute;inset:0;background:rgba(8,10,14,.55);z-index:2;display:flex;flex-direction:column;justify-content:flex-end}
+.ph .btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;text-align:center}
+.ph .goog{background:#fff!important;color:#1f1f1f!important;border:1px solid #747775!important}
+.ph .er{display:flex;gap:6px;align-items:flex-start}
+.ph .er .ic{margin-top:2px}
+.ph .toast{display:flex;gap:12px;align-items:center}
+.ph .toast b{display:block}
+.bars{display:block;max-width:100%}
+.bars .grid{stroke:var(--line);stroke-width:1}
+.bars .base{stroke:var(--mute);stroke-width:1}
+.bars text{font-size:12px;fill:var(--mute)}
+.bars .pk{fill:var(--ink);font-weight:600}
+.bars g:hover .bar{opacity:.7}
