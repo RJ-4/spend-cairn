@@ -1,0 +1,310 @@
+# SpendCairn: Build Plan
+
+*Last updated: 24 December 2026.*
+
+**Current position:** nothing has been built yet. The next step is 0.1.
+
+This is the order in which the app is built, and the proof each step needs. [spec.md](spec.md) says what the app must do, and [technical-design.md](technical-design.md) says how. IDs such as MON-5 are requirements in the specification.
+
+There is one plan for all four repositories, because most phases touch more than one. It replaces the build order that was in section 14 of the design.
+
+---
+
+## 1. How to use this plan
+
+- Work from top to bottom. A step can take several pull requests, each with one idea.
+- **Tick a step** only when its pull requests are merged and its proof was shown. Add links to them after the step, and update "Current position" above.
+- **A phase ends** when all its steps are ticked, the owner has done the phase check, and the owner approves. The next phase starts after that.
+- If a step turns out to be wrong or too large, change this plan first.
+
+**Repositories:** `shared` is `spend-cairn`. `api`, `android` and `ai` are `spend-cairn-api`, `spend-cairn-android` and `spend-cairn-ai`.
+
+| Phase | Release | Result |
+|---|---|---|
+| 0. Foundations | R1 | Three small programs run on the PC and are checked on every push |
+| 1. Server | R1 | They run on AWS over HTTPS, within the memory limits |
+| 2. Login | R1 | The owner can log in safely |
+| 3. Expenses | R1 | Expenses can be added, edited, deleted and listed |
+| 4. Home and profile | R1 | All R1 screens are complete |
+| 5. R1 release | R1 | The owner uses the app with real expenses |
+| 6. Analysis | R2 | Breakdown, trend and comparison |
+| 7. Admin and opening up | R2 | Family and friends can join |
+| 8. AI categorization | R3 | Categories are filled in automatically |
+| 9. Chat assistant | R4 | The MVP is complete |
+
+---
+
+## 2. How every change is proven
+
+**In every pull request**
+
+1. **Tests** come with the code they check, and carry the requirement ID in their name.
+2. **The test can fail.** For the key rules below, break the rule on purpose, show the test failing, then restore the rule.
+3. **Real results:** the commands that were run and what they printed, including failures. CI is green.
+4. **Screenshots** in light and dark mode for every changed screen, compared with `designs/final/`. The screen is also checked with larger text and TalkBack (UX-1, UX-2).
+5. **How to try it:** short steps for the owner to repeat the check.
+
+The repositories are public, so all proof uses made-up data and contains no secrets, server addresses or real email addresses.
+
+**Key rules that need point 2**
+
+- Money calculations and matching totals
+- One user cannot reach another user's data
+- Login, session and admin checks
+- No private data in logs, at the AI provider or in LangSmith
+- Nothing is saved from chat without Confirm
+
+**What automated tests cannot prove** is checked by hand and written down in the pull request: the look of a screen, a real Google login, a restore, a certificate renewal, and adding an expense in under 15 seconds.
+
+---
+
+## 3. Needed from the owner
+
+| Before | What |
+|---|---|
+| Phase 1 | An AWS account with multi-factor login |
+| Phase 2 | A Google Cloud project |
+| Step 2.3 | Session length: 7 or 30 days (spec Q1). 7 is used until this is decided. |
+| Step 5.6 | Two safe places outside the repositories for the app's signing key |
+| Phase 7 | Confirmation that everyone's phone has Android 10 or later (spec Q3) |
+| Step 7.8 | A Google account with 2-step verification and a payments profile |
+| Phase 8 | A Claude Console workspace with a spend limit, and a LangSmith account without a card |
+
+---
+
+## 4. R1: Core tracking
+
+### Phase 0. Foundations
+
+- [ ] **0.1 Backend skeleton** (`api`)
+  - Build: a Spring Boot app with a health endpoint and a first Flyway migration.
+  - Proof: a test runs the migration on PostgreSQL 19. This settles the open question of whether Flyway supports it.
+- [ ] **0.2 AI service skeleton** (`ai`)
+  - Build: a FastAPI app with a health endpoint. It loads LangGraph and the Claude library but has no features.
+  - Proof: a test calls the health endpoint. The memory used at rest is recorded.
+- [ ] **0.3 App skeleton** (`android`)
+  - Build: the Taxi theme and fonts, and one temporary screen showing whether the server can be reached. A test version and a real version.
+  - Proof: both versions build, screenshots in light and dark, and the screen reacts when the backend is stopped.
+- [ ] **0.4 Pipelines** (`api`, `android`, `ai`) SEC-7
+  - Build: build, test, test report, Semgrep and Trivy on every push. Weekly proposals for dependency updates.
+  - Proof: on a throwaway branch, a failing test and a dependency with a known critical issue each turn CI red. `main` is green.
+
+**Phase check:** the owner starts all three programs from the README instructions alone.
+
+### Phase 1. Server
+
+- [ ] **1.1 AWS resources** (`shared`) SEC-5
+  - Build: Terraform for the server, encrypted disk, reserved address, image storage, secrets store and budget alerts. No SSH.
+  - Proof: Trivy finds no critical or high issue. The owner reads the Terraform plan and its cost before it is applied.
+- [ ] **1.2 Server images** (`api`, `ai`)
+  - Build: ARM images, scanned and stored by CI with short-lived AWS access.
+  - Proof: both images start on the server. No AWS key is stored in GitHub.
+- [ ] **1.3 Containers and HTTPS** (`shared`) SEC-4
+  - Build: Compose file with memory limits, Caddy, a private network for PostgreSQL, and a daily certificate check that sends an alert.
+  - Proof: a scan from outside finds only port 443. The AI container cannot reach PostgreSQL. The certificate has renewed by itself at least once, and a test alert arrived.
+- [ ] **1.4 Deployment and rollback** (`shared`) REL-2
+  - Build: a deployment that waits for the owner's approval.
+  - Proof: deploy a new version, roll back to the previous one, and record how long each interruption lasted.
+- [ ] **1.5 App to server** (`android`)
+  - Build: the real version uses the server's address over HTTPS only.
+  - Proof: it connects from a real phone on mobile data. A test shows that plain HTTP is refused.
+- [ ] **1.6 First memory test** (`shared`)
+  - Build: a 30-minute k6 test.
+  - Proof: no container was stopped or restarted, and swap use stayed flat. If it fails, move to 4 GB and record the decision. The full test with expenses follows in step 5.4.
+
+**Phase check:** the owner opens the app on their phone and sees that the server is reachable.
+
+### Phase 2. Login
+
+- [ ] **2.1 Users, expenses table and row security** (`api`)
+  - Build: the tables for users, logins, sessions and expenses, the two database accounts, and row-level security.
+  - Proof: with two users, SQL without a user filter returns only the current user's rows, and no rows if no user is set. A reused connection does not keep the previous user.
+- [ ] **2.2 Google login on the server** (`api`) AUTH-1, AUTH-2, AUTH-3
+  - Build: one-time value, token checks, and the list of allowed emails.
+  - Proof: tokens that are forged, expired, reused, or made for another app are refused. A changed email address finds the same account.
+- [ ] **2.3 Sessions** (`api`) AUTH-6
+  - Build: random session tokens stored as hashes, the idle limit, and logout.
+  - Proof: a session works just before the limit and fails just after it, using a test clock. A logged-out token fails at once.
+- [ ] **2.4 Checks on every request** (`api`) APP-2, LIM-1, LIM-5
+  - Build: the app version check and rate limits, in the order given in design section 5.3.
+  - Proof: request 101 within a minute is refused with a clear message. A faked IP address does not avoid the limit. An old app version gets `UPDATE_REQUIRED`.
+- [ ] **2.5 Safe logs** (`api`, `shared`) SEC-6
+  - Build: logs with an approved list of fields only.
+  - Proof: a test sends planted values in every field, including requests that fail, and finds none of them in the logs.
+- [ ] **2.6 Privacy notice** (`api`, `android`) AUTH-5, PRIV-1, PRIV-2
+  - Build: the notice, its version number, and acceptance with the 18+ confirmation. The owner approves the text.
+  - Proof: expenses cannot be used before accepting. Raising the version asks again.
+- [ ] **2.7 Login in the app** (`android`) APP-3, APP-4
+  - Build: the login, not open, update required and no connection screens. The token is stored encrypted.
+  - Proof: a real Google login on a phone. A test shows that the token is not stored as plain text and is left out of phone backups.
+
+**Phase check:** the owner logs in, closes the app, opens it again and logs out. An email address that is not on the list sees "not open yet".
+
+### Phase 3. Expenses
+
+- [ ] **3.1 Add an expense on the server** (`api`) MON-1, MON-2, MON-3, MON-4, MON-5, MON-6, MON-8, EXP-10, CAT-1
+  - Build: adding, all checks, and the calculated columns.
+  - Proof: all 9 cases of spec section 3.2 pass through the API. The same request twice, also at the same moment, creates one expense.
+- [ ] **3.2 View, edit and delete on the server** (`api`) MON-7, EXP-7, SEC-1
+  - Build: the three endpoints, with a version check on edits.
+  - Proof: an outdated edit is refused. Another user's expense gives exactly the same answer as one that does not exist. This test covers every endpoint from now on.
+- [ ] **3.3 Periods, totals and list on the server** (`api`) LIST-2, LIST-3, LIST-4
+  - Build: `PeriodResolver`, `ReportingService` and the list.
+  - Proof: tests for month ends, 29 February, 31 March, 1 April and midnight in India. Totals cover all matches, not only the first page. No item is skipped or repeated while scrolling.
+- [ ] **3.4 Amounts in the app** (`android`) MON-9
+  - Build: text to paise and back, with Indian grouping.
+  - Proof: tests for ₹0, ₹0.01, ₹1,23,456.50, ₹10,00,00,000, too many decimals and pasted text.
+- [ ] **3.5 Add form** (`android`) EXP-1, EXP-2, EXP-3, EXP-4, EXP-5, EXP-11
+  - Build: the form with its collapsed parts. Design the category choice first. Decide where the last payment mode is remembered.
+  - Proof: UI tests for a normal, a shared and an invalid expense. After a lost connection the text is still there and Retry creates one expense. Five typical expenses are timed on a real phone.
+- [ ] **3.6 List and filters** (`android`) LIST-1
+  - Build: the list, totals, periods and categories. Design the custom dates and the empty result first.
+  - Proof: UI tests for combined filters. The shown totals equal those from the API.
+- [ ] **3.7 Edit and delete in the app** (`android`) EXP-6, EXP-8, EXP-9
+  - Build: editing, repayment status, delete confirmation, and the "changed elsewhere" screen.
+  - Proof: UI tests for each. The list and its totals change right after saving.
+
+**Phase check:** the owner enters the 7 valid cases of spec section 3.2 on their phone and compares each result with the table.
+
+### Phase 4. Home and profile
+
+- [ ] **4.1 Home summary on the server** (`api`) MON-10
+  - Build: totals and categories for a period, from `ReportingService`.
+  - Proof: for random expenses, home and list match a separate simple calculation, in both views and for every period.
+- [ ] **4.2 Home screen** (`android`) HOME-1, HOME-2, HOME-3, HOME-4, HOME-5, HOME-6
+  - Build: the stones, the switch, moving between periods, and the empty state. Design the period choice first.
+  - Proof: UI tests for the switch, for tapping a category, and for an empty period.
+- [ ] **4.3 Profile** (`api`, `android`) PROF-1, PROF-2
+  - Build: display name, link to the notice, app version, logout.
+  - Proof: names of 1 and 50 characters are accepted, and 0 and 51 are refused.
+- [ ] **4.4 Account deletion** (`api`, `android`) PROF-3
+  - Build: deletion after typing DELETE.
+  - Proof: a test finds no row of that user in any table, and another user's data is unchanged. The old session fails.
+- [ ] **4.5 Review of all screens** (`android`) UX-1, UX-2
+  - Build: fixes only.
+  - Proof: every R1 screen is checked on Android 10 and on the newest version, in light and dark, with the largest text and with TalkBack.
+
+**Phase check:** the owner uses the whole app for a few days with made-up expenses.
+
+### Phase 5. R1 release
+
+- [ ] **5.1 Backups** (`shared`) SEC-3
+  - Build: a nightly encrypted backup to S3, deleted after 7 days, with an alert if one is missing.
+  - Proof: a backup exists after a normal night. Disabling it on purpose sends the alert.
+- [ ] **5.2 Restore** (`shared`) REL-1
+  - Build: written steps for a restore and for a full rebuild.
+  - Proof: a backup is restored into a second database, and row counts and totals match.
+- [ ] **5.3 Logs and alerts** (`shared`)
+  - Build: logs in CloudWatch for 30 days. Alerts for server failure, low disk space and repeated errors.
+  - Proof: each alert is triggered once on purpose and arrives.
+- [ ] **5.4 Full load test** (`shared`) PERF-1
+  - Build: k6 with 10 active users and 10,000 expenses each.
+  - Proof: 95% of requests take under 500 ms on the real server for 30 minutes, within the memory limits.
+- [ ] **5.5 Security check** (all) SEC-2
+  - Build: go through the OWASP Top 10 and design section 10, and fix what is found.
+  - Proof: a written result for each point, with the test that covers it. No open critical or high issue.
+- [ ] **5.6 Signed app** (`android`) APP-1
+  - Build: the signing key with two backups, the Google login setup for the real version, and the release steps.
+  - Proof: a newer APK installs over the older one on a phone, and the user stays logged in. The key opens from both backups.
+- [ ] **5.7 Release R1**
+  - Proof: all R1 requirements are ticked here, and every "Ready when" condition in spec section 7 is met. Made-up data is removed.
+
+**Phase check:** the owner approves R1 and starts to record real expenses.
+
+---
+
+## 5. R2: Analysis and admin
+
+### Phase 6. Analysis
+
+- [ ] **6.1 Breakdown** (`api`, `android`) ANA-1, ANA-6
+  - Proof: tests for percentages, a total of ₹0, and both views.
+- [ ] **6.2 Trend** (`api`, `android`) ANA-2
+  - Proof: empty days and months show zero. February in a leap year has 29 days.
+- [ ] **6.3 Comparison** (`api`, `android`) ANA-3, ANA-4, ANA-5
+  - Build: design the "No earlier data" state first.
+  - Proof: tests for 23 December, for 31 March against February, for no earlier data, and for an earlier total of ₹0.
+- [ ] **6.4 Matching totals** (`api`)
+  - Proof: the random-data test from step 4.1 now also covers analysis (MON-10).
+
+**Phase check:** the owner compares one month of their own expenses on home, list and analysis.
+
+### Phase 7. Admin and opening up
+
+- [ ] **7.1 Admin numbers and records** (`api`) ADM-1, ADM-2, ADM-3, ADM-8, ADM-9
+  - Build: admin rights from server configuration, statistics, the user list, and the record of admin actions.
+  - Proof: responses contain only an approved list of fields. A normal user is refused on every admin endpoint. The application's database account cannot change or delete a record.
+- [ ] **7.2 Block and log out all** (`api`) ADM-4, ADM-7
+  - Proof: a blocked user's next request fails, and so does a new login. An admin cannot be blocked. Only the acting admin's session remains after "log out all".
+- [ ] **7.3 Maintenance mode** (`api`, `android`) ADM-6
+  - Proof: customers with an open session are stopped, and an admin can still log in.
+- [ ] **7.4 Admin screens** (`android`)
+  - Proof: UI tests for each action. The screens do not appear for a normal user.
+- [ ] **7.5 Sign-up emails** (`api`, `shared`) AUTH-7
+  - Proof: the email shows a masked contact. Sign-up still works when sending fails.
+- [ ] **7.6 Sign-up for up to 10 accounts** (`api`, `android`) AUTH-4
+  - Proof: two sign-ups at the same moment for the tenth place create one account. Deleting an account frees a place.
+- [ ] **7.7 Script to delete an account** (`shared`) PROF-4
+  - Proof: it removes one made-up account completely and leaves the others unchanged.
+- [ ] **7.8 Google registration** (owner, with help)
+  - Proof: the app's name and signing key are registered, and the APK installs on a phone that is not the owner's.
+- [ ] **7.9 Release R2**
+  - Proof: all R2 requirements are ticked, and the "Ready when" conditions are met. The APK installs over R1.
+
+**Phase check:** the owner approves, and invites one person before the others.
+
+---
+
+## 6. R3: AI categorization
+
+### Phase 8. AI categorization
+
+No real AI call is made before steps 8.1 to 8.4 are finished.
+
+- [ ] **8.1 Provider terms** (`shared`) PRIV-6
+  - Proof: Anthropic's and LangSmith's terms on training and retention are recorded in the design, with the date.
+- [ ] **8.2 Redaction** (`api`) PRIV-3, PRIV-4
+  - Proof: a set of real-looking and tricky examples for every type in design section 8.5. Restoring gives back the exact original text.
+- [ ] **8.3 Limits and spending cap** (`api`) LIM-2, LIM-4
+  - Proof: with a fake AI, categorization 101 of the day is not sent, and nothing is sent once the cap is reached. Emails arrive at 80% and 100%. Saving expenses keeps working.
+- [ ] **8.4 Tracing** (`ai`) PRIV-5, PRIV-7
+  - Proof: a fake AI provider and a fake LangSmith record everything sent to them. No planted value, name, email address or user ID appears, also when errors occur.
+- [ ] **8.5 Categorization** (`api`, `ai`) CAT-3, CAT-4, CAT-5, CAT-6, CAT-7, CAT-8, AUTH-8
+  - Proof: tests with a fake AI that is slow, unsure, unavailable or gives a bad answer. A category chosen by the user while the AI works is kept. A restart leaves no expense waiting.
+- [ ] **8.6 "Categorizing…" in the app** (`android`) CAT-2
+  - Proof: a UI test shows the category appearing by itself. On the real server, 95% of at least 100 made-up expenses are done within 5 seconds.
+- [ ] **8.7 Accuracy** (`ai`, `api`) CAT-9
+  - Build: 100 or more made-up Indian descriptions, and the app-wide correction rate.
+  - Proof: at least 85% are correct. The wrong ones and the cost of the run are listed. The owner approves each paid run.
+- [ ] **8.8 Memory, notice and release R3** (all)
+  - Proof: the test from step 5.4 passes again with categorization running. The new notice is shown to existing users. The "Ready when" conditions are met.
+
+**Phase check:** the owner adds ten everyday expenses and checks their categories.
+
+---
+
+## 7. R4: Chat assistant
+
+### Phase 9. Chat assistant
+
+- [ ] **9.1 Speed trial** (`api`, `ai`) CHAT-15
+  - Build: one type of question, for test accounts only. The server already refuses users without chat.
+  - Proof: the time to the first text or card is measured on the real server for at least 50 messages. If fewer than 95% are under 3 seconds, decide what to do before continuing.
+- [ ] **9.2 Conversation and limits** (`api`, `ai`) CHAT-2, CHAT-14, LIM-3
+  - Proof: tests for message 51 of the day and for a message that is too long. After 30 minutes, a logout or a new chat, the old one is gone from both services.
+- [ ] **9.3 Search and totals** (`api`, `ai`) CHAT-9, CHAT-11, CHAT-12, CHAT-13, SEC-8
+  - Proof: card totals match the list (MON-10). A wrong amount from a fake AI is removed. A tool call for another user's data fails. Planted private values in expenses and tool results are redacted.
+- [ ] **9.4 Drafts and Confirm** (`api`, `ai`) CHAT-3, CHAT-4, CHAT-5, CHAT-6, CHAT-7, CHAT-8, CHAT-10
+  - Proof: the database is compared before and after every scripted chat, and changes only after Confirm. Confirming twice saves once. A draft for a changed expense is refused. Tests cover dates without a year, including today's date.
+- [ ] **9.5 Chat screens** (`android`)
+  - Build: messages, cards, Edit in the normal form, and limits.
+  - Proof: UI tests for Confirm, Edit and Cancel. Links in a reply are shown as plain text.
+- [ ] **9.6 Chat test set** (`ai`)
+  - Build: the acceptance examples in spec section 4.8, unclear requests and manipulation attempts.
+  - Proof: all pass with the real model, and nothing is saved without Confirm. The owner approves each paid run.
+- [ ] **9.7 Chat switch for admins** (`api`, `android`) CHAT-1, ADM-5
+  - Proof: turning it off stops the next message. New accounts start with chat off (AUTH-8).
+- [ ] **9.8 Memory, notice and release R4** (all)
+  - Proof: the test from step 5.4 passes again with chat running. The new notice is shown. The "Ready when" conditions are met, and totals match on every screen and in chat.
+
+**Phase check:** the owner tries every acceptance example on their phone. The MVP is then complete.

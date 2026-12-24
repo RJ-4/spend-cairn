@@ -1,0 +1,28 @@
+/* Four more colour themes, chosen to sit away from the first four (slate, ink blue, teal, plum) and from each other.
+   This is the only file with app colours in it: layout, type and components
+   live in app.css and are the same for every theme.
+
+   --bg page   --sf raised surface (bottom bar, cards)   --soft control and icon background
+   --ink text   --mute secondary text   --line rules   --edge outlines of controls (3:1 or better)
+   --act main action and selection, --on text on it
+   --acc the add button, --onacc icon on it   --rule the strong rule above and below tables
+   --pc your own chat messages, --onpc text on them
+   --red error text   --dg danger fill, --ondg text on it
+   --gr the ground under the stones   --s1..--s5 stones   --h1..--h4 calendar shades, --t3 and --t4 text on the two darkest */
+
+/* Kamal: lotus-leaf green, with petal pink. */
+.t-kamal{--bg:#F3F9EE;--sf:#FCFEFA;--soft:#E1EFD6;--ink:#16260F;--mute:#4A5C40;--line:#CADBBD;--edge:#6F8463;--act:#2C5E1A;--on:#fff;--acc:#F29BC0;--onacc:#3A0A20;--rule:#2C5E1A;--pc:#C2E3A8;--onpc:#14260B;--red:#A8261F;--dg:#A8261F;--ondg:#fff;--gr:#CFE3BD;--s1:#2F5F22;--s2:#D9779F;--s3:#7FA65A;--s4:#B59B48;--s5:#B0CB92;--h1:#DDEFCE;--h2:#B2D793;--h3:#47802E;--h4:#24500F;--t3:#fff;--t4:#fff}
+[data-mode=dark] .t-kamal{--bg:#0F170B;--sf:#192313;--soft:#26331E;--ink:#E8F2E0;--mute:#AFC0A3;--line:#364729;--edge:#7B916D;--act:#A5DB82;--on:#15300A;--acc:#F29BC0;--onacc:#3A0A20;--rule:#74A657;--pc:#2F5A1C;--onpc:#E9F8DE;--red:#FFA99F;--dg:#B5372D;--ondg:#fff;--gr:#283A1D;--s1:#5A9440;--s2:#E892B4;--s3:#9BC477;--s4:#CDB565;--s5:#C5DDAB;--h1:#22341A;--h2:#355C22;--h3:#7DB85C;--h4:#CDF0B4;--t3:#0C1A05;--t4:#0C1A05}
+
+/* Geru: burnt earth and sandstone, with sky blue. */
+.t-geru{--bg:#FCF3EC;--sf:#FFFBF8;--soft:#F6E1D3;--ink:#33170A;--mute:#70503F;--line:#E8CDBB;--edge:#967360;--act:#98430F;--on:#fff;--acc:#6FB4E6;--onacc:#0B2233;--rule:#98430F;--pc:#F6C9A8;--onpc:#35180A;--red:#A5112F;--dg:#A5112F;--ondg:#fff;--gr:#EFCBB2;--s1:#A34A1C;--s2:#4F86B5;--s3:#D98A55;--s4:#7A5140;--s5:#E3B08C;--h1:#F9E0CF;--h2:#F0B78F;--h3:#B5541B;--h4:#75300A;--t3:#fff;--t4:#fff}
+[data-mode=dark] .t-geru{--bg:#1C100A;--sf:#291910;--soft:#3A261A;--ink:#FAEBE1;--mute:#CBAE9D;--line:#513728;--edge:#9C7B69;--act:#FFB486;--on:#451B04;--acc:#6FB4E6;--onacc:#0B2233;--rule:#C9794A;--pc:#6E3615;--onpc:#FFEDE1;--red:#FFA3AE;--dg:#BD2F48;--ondg:#fff;--gr:#442B1D;--s1:#CB6B39;--s2:#74A9D4;--s3:#E9A473;--s4:#A57A66;--s5:#EFC7A9;--h1:#3B2416;--h2:#6A371A;--h3:#DD8450;--h4:#FFD3B6;--t3:#210E04;--t4:#210E04}
+
+/* Gulal: Holi pink, with parrot green. Danger leans orange so it is not mistaken for the pink. */
+.t-gulal{--bg:#FFF5F8;--sf:#FFFFFF;--soft:#FBE0E9;--ink:#3B0A1E;--mute:#74495A;--line:#F0CAD7;--edge:#A06B7F;--act:#B0104F;--on:#fff;--acc:#A9D23F;--onacc:#1E2A05;--rule:#B0104F;--pc:#FFBFD3;--onpc:#3B0A1E;--red:#A33300;--dg:#AD3800;--ondg:#fff;--gr:#F8CBDA;--s1:#B3195A;--s2:#EE8A3E;--s3:#EC7BA3;--s4:#93B843;--s5:#F3AFC4;--h1:#FCDDE7;--h2:#F7A9C3;--h3:#CB336D;--h4:#840A3B;--t3:#fff;--t4:#fff}
+[data-mode=dark] .t-gulal{--bg:#1F0A12;--sf:#2D121C;--soft:#401D2A;--ink:#FFEAF1;--mute:#D5A9B9;--line:#59293B;--edge:#A5748A;--act:#FF9DBF;--on:#4D0522;--acc:#A9D23F;--onacc:#1E2A05;--rule:#D9608C;--pc:#7D1B44;--onpc:#FFE9F0;--red:#FFB38A;--dg:#BC4510;--ondg:#fff;--gr:#491F2F;--s1:#D94A83;--s2:#F5A260;--s3:#F598B8;--s4:#B1D164;--s5:#F9C4D4;--h1:#421B2A;--h2:#7A2147;--h3:#EC6E9C;--h4:#FFCBDC;--t3:#26060F;--t4:#26060F}
+
+/* Taxi: Mumbai's black and yellow, on plain white and grey. The add button is black with a yellow plus, and swaps in dark mode.
+   Deleting is yellow with black text instead of red, like a hazard sign. Only error text and the Delete account link stay red. */
+.t-taxi{--bg:#FAFAF8;--sf:#FFFFFF;--soft:#EEEDE8;--ink:#1A1A18;--mute:#57564F;--line:#D6D5CC;--edge:#7E7D74;--act:#1F1F1C;--on:#FFD22E;--acc:#1F1F1C;--onacc:#FFD22E;--rule:#1F1F1C;--pc:#FFE07A;--onpc:#1F1B08;--red:#B3261E;--dg:#FFCF24;--ondg:#1A1A18;--gr:#FFCF24;--s1:#2B2B28;--s2:#F2BE1A;--s3:#8C8B82;--s4:#5A5850;--s5:#C9C7BB;--h1:#FFF1B8;--h2:#FFD84A;--h3:#66645A;--h4:#1F1F1C;--t3:#fff;--t4:#FFD22E}
+[data-mode=dark] .t-taxi{--bg:#121211;--sf:#1D1D1B;--soft:#2B2B28;--ink:#F3F2EC;--mute:#B4B3AA;--line:#3D3D38;--edge:#86857B;--act:#FFCF24;--on:#1A1A18;--acc:#FFCF24;--onacc:#1A1A18;--rule:#FFCF24;--pc:#57480C;--onpc:#FFF3C4;--red:#FFA99F;--dg:#FFCF24;--ondg:#1A1A18;--gr:#4A3E0C;--s1:#6E6D65;--s2:#FFCF24;--s3:#A3A298;--s4:#87857A;--s5:#D8D6CA;--h1:#332E17;--h2:#665410;--h3:#D3A812;--h4:#FFE99A;--t3:#1A1A18;--t4:#1A1A18}

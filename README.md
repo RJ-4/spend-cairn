@@ -22,8 +22,9 @@ The app talks only to the backend. The backend holds all the rules and data, and
 | Document | What it answers |
 |---|---|
 | [Specification](docs/spec.md) | What must the app do? |
-| [Technical design](docs/technical-design.md) | How is it built, deployed and tested, and in what order? |
-| [Intent](docs/intent.md) | Why does it exist? This is the original document, and the other two win where they differ. |
+| [Technical design](docs/technical-design.md) | How is it built, deployed and tested? |
+| [Build plan](docs/plan.md) | In what order is it built, how is each step proven, and how far is it? |
+| [Intent](docs/intent.md) | Why does it exist? This is the original document. The specification and design win where they differ. |
 
 ## Getting the code
 

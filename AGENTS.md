@@ -9,8 +9,9 @@ This file holds the rules for all four repositories. Each of the other three has
 | Path | Contents |
 |---|---|
 | `docs/spec.md` | What the app must do. Requirements have IDs such as MON-5. |
-| `docs/technical-design.md` | How it is built, tested and deployed, and the build order (section 14) |
-| `docs/intent.md` | The original idea. The other two documents win where they differ. |
+| `docs/technical-design.md` | How it is built, tested and deployed |
+| `docs/plan.md` | The build order, the current position, and the proof each step needs |
+| `docs/intent.md` | The original idea. The specification and design win where they differ. |
 | `designs/final/` | The chosen look of the app. The other folders in `designs/` are earlier options. |
 | `spend-cairn-api/`, `spend-cairn-android/`, `spend-cairn-ai/` | Separate Git repositories, cloned here and ignored by this one. Run Git commands inside the right folder. |
 
