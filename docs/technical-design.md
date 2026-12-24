@@ -1,0 +1,619 @@
+# SpendCairn: Technical Design
+
+*Version 2, 23 December 2026: Android app only, no website. Implements [spec.md](spec.md). IDs such as MON-5 refer to requirements there.*
+
+> **Private, non-commercial hobby project** for up to 10 adult family members and friends. The design favours low cost and simplicity over high availability, and can be shut down cleanly at any time.
+
+---
+
+## 1. Concerns
+
+| # | Concern | Response |
+|---|---|---|
+| T1 | **Removing the website does not lower the AWS cost.** The app still needs the server and database, and the website was almost free to host. With Amazon RDS and no yearly commitment, the total stays over budget. | Run PostgreSQL on our own server. This halves the cost. Agreed on 23 December 2026. See 1.1. |
+| T2 | **With our own database, backups are our job.** A disk failure or mistake could lose up to one day of data. | Automatic nightly backup to separate storage, an alert if it fails, and a restore test in R1. |
+| T3 | **Memory is tight on 2 GB**, because the database now shares it. | Test early in R1. If it fails, move to 4 GB, which also fits the budget. See 1.2. |
+| T4 | **App updates are manual.** People install each new APK themselves, so old versions stay in use. | The server keeps working with the previous app version and can require an update (APP-2). |
+| T5 | **Losing the app's signing key** would force everyone to uninstall and reinstall. Their data is on the server and stays safe. | Keep two backups of the key, outside the repository. |
+| T6 | **HTTPS without a domain is fairly new.** Certificates for a bare IP address last about 6 days, so renewal must work every time. | Set it up in the first week of R1, with an alert. The fallback is a free or cheap domain name. |
+| T7 | **Chat may miss the 3-second target.** A question needs at least two AI calls. | Show the result card before the AI writes its text. Measure this at the start of R4. |
+| T8 | **LangSmith can leak content through error messages.** Its documentation on hiding data does not mention errors. | Automatic tracing is off for real users. We send only approved fields (section 8.5). |
+| T9 | **Redaction uses patterns, so it will miss some things** and will sometimes hide harmless numbers. | Accepted. Hidden values are restored before saving or display. |
+
+### 1.1 Cost
+
+Prices are from AWS's public price list for Mumbai, published 18 December 2026. They assume 730 hours per month, no commitment, ₹93 per US dollar and 18% GST.
+
+| Item | 2 GB server | 4 GB server |
+|---|---|---|
+| EC2 (`t4g.small` or `t4g.medium`) | $8.18 | $16.35 |
+| 20 GB disk | $1.82 | $1.82 |
+| Public IPv4 address | $3.65 | $3.65 |
+| **AWS with GST** | **about ₹1,500** | **about ₹2,400** |
+| AI, backups and image storage | about ₹150 | about ₹150 |
+| **Total per month** | **about ₹1,650** | **about ₹2,550** |
+
+The same 2 GB setup with Amazon RDS would cost about ₹3,600.
+
+| | PostgreSQL on our server (chosen) | Amazon RDS |
+|---|---|---|
+| Fits ₹3,500 without a commitment | Yes | No |
+| Backups | Nightly, set up by us | Managed, to any point in time |
+| Worst-case data loss | About a day | Minutes |
+| Database updates | Ours, a few times a year | Mostly automatic |
+
+It is the same PostgreSQL either way, so moving to RDS later means copying the data and changing the connection settings.
+
+**AI:** about ₹115 per month, based on 1,500 categorizations and 600 chat messages. My token counts are estimates and will be measured. If 10 users reached their daily limits every day, AI alone would cost about ₹2,700, so the monthly cap (LIM-4) matters.
+
+**Shutting down:** download a final backup to your PC, then delete the AWS resources with Terraform. Nothing is committed.
+
+### 1.2 Memory
+
+A 2 GB server has about 1.9 GB usable. These are starting limits, not measurements.
+
+| Part | Limit |
+|---|---|
+| Operating system, Docker and AWS agent | about 350 MB |
+| Caddy (HTTPS) | 64 MB |
+| Spring Boot (320 MB heap) | 700 MB |
+| AI service (one process) | 400 MB |
+| PostgreSQL | 256 MB |
+| Spare | about 130 MB |
+
+A 1 GB swap file absorbs short peaks. The R1 test passes if no container is killed or restarted, swap use stays flat, and PERF-1 is met during a 30-minute load test. If it fails, switch to 4 GB. That means stopping the server, changing its size and starting it again.
+
+---
+
+## 2. Architecture
+
+```
+     Android app (Kotlin)
+              |
+              | HTTPS (443)
++-------------|-----------------------------------------------+
+| EC2, Mumbai v                                               |
+|   +-------------------+                                     |
+|   | Caddy (HTTPS)     |                                     |
+|   +---------+---------+                                     |
+|             v                                               |
+|   +-------------------------------+      +----------------+ |
+|   | Spring Boot                   |----->| AI service     | |
+|   | 8080: API for the app         |      | FastAPI +      | |
+|   | 8081: internal AI tools       |<-----| LangGraph      | |
+|   | rules, permissions, redaction |      | no DB access   | |
+|   +---------+---------------------+      +-------+--------+ |
+|             v                                    |          |
+|   +-------------------+                          |          |
+|   | PostgreSQL        |                          |          |
+|   +---------+---------+                          |          |
++-------------|------------------------------------|----------+
+              | nightly backup                     | HTTPS
+              v                                    v
+         Amazon S3                      Claude API, LangSmith
+```
+
+### 2.1 Main decisions
+
+| Decision | Reason |
+|---|---|
+| **Native Android app in Kotlin** | Only Android is needed, and Kotlin is close to Java. React Native would add a layer without a second platform to justify it. Agreed on 23 December 2026. An iPhone version later would mean a separate app. |
+| **All rules stay on the server** | The app shows data and sends requests. Old app versions therefore cannot calculate wrong totals. |
+| **PostgreSQL runs on the same server** | Cost (section 1.1) |
+| **Spring Boot is one application**, split into modules | One developer and one server |
+| **Redaction happens in Spring Boot**, before anything reaches the AI service | One place to test. The AI service, the AI provider and LangSmith never receive the original values. |
+| **"My expense" is calculated by the database**, in one generated column | The formula exists once, so screens cannot disagree (MON-10). |
+| **One query service produces every total** | Home, list, analysis and chat all use it. |
+| **Random session tokens stored on the server, not JWTs** | Blocking and "log out all" must work immediately. |
+| **Money is stored as whole paise** (`BIGINT`) | Exact in Kotlin, Java and SQL |
+
+**Also considered:** storing everything only on the phone, with no server. It would cost almost nothing, but it loses data with the phone and removes the admin panel, a safe place for the AI key, and the Java and Python work you want to do.
+
+### 2.2 Technology
+
+| Layer | Choice |
+|---|---|
+| Android app | Kotlin, Jetpack Compose, Credential Manager (Google login), Retrofit and OkHttp |
+| Backend | Java 25 (LTS), Spring Boot 4.2 (free support until 31 December 2027), Spring Security 7, Flyway |
+| AI service | Python 3.13, FastAPI, LangGraph, `langchain-anthropic` |
+| AI model | `claude-haiku-5-5` at low effort, set by configuration |
+| Database | PostgreSQL 18 |
+| Hosting | Docker Compose on EC2 (ARM), Terraform for AWS resources |
+| Tests | JUnit, pytest, Compose UI tests, k6 |
+
+Pin exact versions when each part is set up.
+
+### 2.3 Repositories
+
+There are four private GitHub repositories. `spend-cairn` holds everything shared, and the other three are cloned inside its folder:
+
+```
+spend-cairn/               shared repository
+  docs/                    intent, spec, design, decisions
+  infra/                   Terraform, Compose files, Caddy configuration
+  .gitignore               ignores the three folders below
+  spend-cairn-api/         own repository: Spring Boot backend
+  spend-cairn-android/     own repository: Kotlin app
+  spend-cairn-ai/          own repository: FastAPI and LangGraph
+    evals/                 AI test sets (made-up data only)
+```
+
+**Where documents go:** anything that describes what the app does, or affects more than one repository, goes in `spend-cairn/docs/`. Each of the other repositories has a README with its purpose, how to run and test it, and a link to the shared documents. Notes that matter only to that code also stay there. The API reference is generated from the code in `spend-cairn-api`.
+
+Backend modules: `auth`, `user`, `expense`, `reporting`, `ai` (redaction, limits, categorization), `chat`, `admin`, `common`. Spring Modulith tests check that modules use each other only through their public interfaces.
+
+### 2.4 What you need on your PC
+
+| Tool | Status | Used for |
+|---|---|---|
+| Git, Java 25, uv (Python) | Installed | uv can also fetch Python 3.13 |
+| **Android Studio** | Not found, install it | Building and running the app. It includes the Android tools and an emulator. |
+| **PostgreSQL 18 for Windows** | Not found, install it | Running and testing the backend locally |
+| Gradle | Not needed | The project includes a script that downloads it |
+| Node | Not needed | There is no website |
+| **Docker** | **Not needed** | Used only on the server. GitHub builds the server images. |
+
+You run the backend and AI service directly from the IDE or terminal, so you can put breakpoints in them. On the server, Docker gives each part a fixed memory limit and makes a rollback simple.
+
+---
+
+## 3. Data model
+
+```sql
+CREATE TABLE app_user (
+  id                 uuid PRIMARY KEY,
+  display_name       varchar(50) NOT NULL,
+  status             text NOT NULL DEFAULT 'ACTIVE',   -- ACTIVE, BLOCKED
+  chat_enabled       boolean NOT NULL DEFAULT false,
+  notice_version     int,
+  notice_accepted_at timestamptz,
+  created_at         timestamptz NOT NULL DEFAULT now(),
+  last_active_at     timestamptz NOT NULL DEFAULT now()
+);
+
+-- A phone login later becomes another row for the same user (AUTH-2).
+CREATE TABLE user_identity (
+  provider  text NOT NULL,           -- GOOGLE
+  subject   text NOT NULL,           -- Google's permanent user ID, not the email
+  user_id   uuid NOT NULL REFERENCES app_user ON DELETE CASCADE,
+  email     text,
+  PRIMARY KEY (provider, subject)
+);
+
+CREATE TABLE login_session (
+  token_hash   bytea PRIMARY KEY,    -- SHA-256 of the token. The token is never stored.
+  user_id      uuid NOT NULL REFERENCES app_user ON DELETE CASCADE,
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  last_used_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE expense (
+  id                  uuid PRIMARY KEY,   -- created by the app (EXP-10)
+  user_id             uuid NOT NULL REFERENCES app_user ON DELETE CASCADE,
+  expense_date        date NOT NULL,
+  description         varchar(200) NOT NULL,
+  notes               varchar(1000),
+  payment_mode        text NOT NULL,
+  bill_paise          bigint NOT NULL,
+  paid_paise          bigint NOT NULL,
+  expected_back_paise bigint NOT NULL DEFAULT 0,
+  repayment_status    text,               -- PENDING, RECEIVED, NOT_COMING_BACK
+  category            text NOT NULL DEFAULT 'OTHER',
+  category_source     text NOT NULL,      -- USER, AI, PENDING, DEFAULT
+  ai_category         text,               -- what the AI chose, kept for CAT-9
+  version             int NOT NULL DEFAULT 0,
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  updated_at          timestamptz NOT NULL DEFAULT now(),
+
+  my_expense_paise bigint NOT NULL GENERATED ALWAYS AS (
+    CASE WHEN repayment_status = 'NOT_COMING_BACK' THEN paid_paise
+         ELSE paid_paise - expected_back_paise END) STORED,
+  pending_back_paise bigint NOT NULL GENERATED ALWAYS AS (
+    CASE WHEN repayment_status = 'PENDING' THEN expected_back_paise
+         ELSE 0 END) STORED,
+
+  CHECK (bill_paise > 0 AND bill_paise <= 10000000000),
+  CHECK (paid_paise BETWEEN 0 AND bill_paise),
+  CHECK (expected_back_paise BETWEEN 0 AND paid_paise),
+  CHECK ((expected_back_paise > 0) = (repayment_status IS NOT NULL))
+);
+CREATE INDEX ON expense (user_id, expense_date DESC, id DESC);
+CREATE INDEX ON expense (created_at) WHERE category_source = 'PENDING';
+```
+
+`CHECK` constraints also limit every text code to its allowed values. They are left out here for brevity.
+
+| Other table | Purpose |
+|---|---|
+| `admin_action` | Who, what, whom and when. The application can only insert and read. Stores the target's ID, not their name. |
+| `app_setting` | Maintenance mode |
+| `ai_usage_daily` | Count per user, day and type, for LIM-2 and LIM-3 |
+| `ai_spend_monthly` | AI cost per month, for LIM-4 |
+
+### 3.1 Keeping users' data separate
+
+There are two independent layers, so one mistake does not expose data:
+
+1. **Application:** every expense query includes the user ID from the session.
+2. **Database:** row-level security on `expense` and `ai_usage_daily`. Each transaction sets the current user, and PostgreSQL hides all other rows. If no user is set, no rows are returned.
+
+```sql
+ALTER TABLE expense ENABLE ROW LEVEL SECURITY;
+CREATE POLICY own_rows ON expense
+  USING      (user_id = nullif(current_setting('app.user_id', true), '')::uuid)
+  WITH CHECK (user_id = nullif(current_setting('app.user_id', true), '')::uuid);
+```
+
+The value is set with `set_config('app.user_id', ?, true)`, which lasts for one transaction only. A reused connection therefore cannot carry over another user.
+
+**Database accounts:** `sc_owner` owns the tables and runs migrations. `sc_app` is used by the application and cannot bypass row security.
+
+A few tasks need data across users. Each is a narrow database function owned by `sc_owner` that returns only what is listed:
+
+| Function | Returns |
+|---|---|
+| `admin_expense_counts()` | Number of expenses per user |
+| `pending_categorizations()` | Expense ID and user ID of unfinished AI work |
+| `ai_correction_rate()` | One app-wide percentage |
+
+---
+
+## 4. API for the app
+
+JSON over HTTPS under `/api/v1`. Amounts are whole paise, dates are `YYYY-MM-DD`. Errors use the standard problem format (RFC 9457) with a stable `code` and a message per field.
+
+| Method and path | Purpose |
+|---|---|
+| `POST /auth/nonce`, `POST /auth/google` | Log in |
+| `POST /auth/logout` | Log out |
+| `GET /me` | Profile, chat enabled, admin flag, notice status |
+| `PATCH /me`, `DELETE /me` | Change the display name, delete the account |
+| `POST /me/notice-acceptance` | Accept the privacy notice |
+| `GET /expenses` | List and totals. Filters: period, dates, categories, cursor |
+| `POST /expenses` | Add |
+| `GET`, `PATCH`, `DELETE /expenses/{id}` | View, edit, delete |
+| `GET /reports/summary` | Home screen: totals and categories |
+| `GET /reports/breakdown`, `/trend`, `/comparison` | Analysis screen |
+| `POST /chat/messages` | Send a message. The reply is streamed. |
+| `GET`, `DELETE /chat` | Show the open chat again, or end it |
+| `POST /chat/drafts/{id}/confirm`, `/cancel` | Save or discard a draft |
+| `GET /admin/stats`, `/admin/users` | Admin numbers and user list |
+| `PATCH /admin/users/{id}` | Block, unblock, chat on or off |
+| `PUT /admin/maintenance` | Maintenance mode |
+| `POST /admin/logout-all` | Log out all users |
+
+**Behaviour to note**
+- **Adding:** the app creates the expense ID. Sending the same one again returns the saved expense, so a double tap or retry is harmless.
+- **Editing:** `PATCH` sends only changed fields and the `version` it started from. An old version gives 409 (EXP-7). A category counts as chosen by the user only if it was sent.
+- **Not found:** another user's expense returns 404, the same as one that does not exist.
+- **App version:** every request states the app version. If it is below the server's minimum, the answer is `UPDATE_REQUIRED` (APP-2).
+- **Compatibility:** fields can be added, but not renamed or removed while an older app version is allowed. The app ignores fields it does not know.
+
+---
+
+## 5. Login, sessions and access
+
+### 5.1 Google login without a website or domain
+
+1. The app asks the server for a one-time value (nonce), valid for 5 minutes.
+2. Android shows the Google accounts on the phone, and the user picks one.
+3. Google gives the app a signed ID token, which the app sends to our server.
+4. The server checks Google's signature, the issuer, that the token was made for our app, the expiry, the nonce, and that the email is verified.
+5. The account is found by Google's permanent user ID. For a new user, the sign-up rules apply: approved list in R1, 10-account limit from R2.
+6. The server returns a random 256-bit session token.
+
+This flow has no redirect to a web page, so **no domain is needed**. Setup in Google Cloud is free. We ask only for name, email and profile, for which Google does not require a list of test users. Without Google's brand check, the login screen may not show the app's name.
+
+**Setup in Google Cloud:** one "Web" client ID, which the server uses to check tokens, and one "Android" client ID for each combination of app name and signing key. We therefore need two Android ones, for the test version and the real version.
+
+**Why not email sign-up?** It needs more work, not less: storing passwords safely, confirming email addresses, resetting passwords, and a mail service that can write to anyone. That mail service would realistically need a domain.
+
+### 5.2 Sessions
+
+- The phone stores the token encrypted with a key from Android's Keystore, and it is excluded from phone backups. The server stores only its hash.
+- A session ends when `last_used_at` is more than 7 days ago. That time is updated at most every 5 minutes.
+- Blocking, logout, "log out all" and account deletion remove rows from `login_session`, so they work immediately.
+- The account limit is checked under a lock, so two people signing up together cannot exceed it.
+
+### 5.3 Checks on every request, in order
+
+1. App version
+2. Rate limit: per user if the session is valid, otherwise per IP address
+3. Valid session, or 401. Login endpoints are exempt.
+4. User not blocked
+5. Maintenance mode off, or the user is an admin. Otherwise 503.
+6. Privacy notice accepted, except for profile, notice, logout and deletion
+7. Admin role, for `/admin`
+
+**Admins** are listed by email in server configuration. The role is worked out on each request and never stored. In maintenance mode, a login is checked first, and then refused if the person is not an admin.
+
+---
+
+## 6. Expenses and reporting
+
+- `PeriodResolver` turns a period name into two dates, following spec section 3.3. It uses a clock set to India time that tests can replace.
+- `ReportingService` is the only code that adds up expenses. It takes a user, date range, filters and a view (`MY_EXPENSE` or `TOTAL_PAID`).
+- Results are not cached, so changes show immediately (EXP-9). The index should make this fast enough, and the PERF-1 test confirms it.
+- **Comparison:** for the current month, both sides use days 1 to N, where N is today's day number, limited to the length of the other month. The API returns the actual dates for the label.
+- **Trend:** missing days and months are filled with zero by the server.
+
+---
+
+## 7. AI categorization (R3)
+
+1. The user saves an expense without a category. It is stored as Other with source `PENDING`, and the response returns at once.
+2. After the save is committed, a background task checks the daily limit and the monthly cap.
+3. Spring redacts the description and sends only that to the AI service.
+4. The AI service asks Claude for one of the 11 categories and whether it is sure. A fixed output schema prevents any other answer.
+5. Spring saves the result only if nobody has chosen a category meanwhile (CAT-5):
+
+```sql
+UPDATE expense SET category = ?, category_source = 'AI', ai_category = ?
+WHERE id = ? AND user_id = ? AND category_source = 'PENDING';
+```
+
+6. The app checks the expense after 1, 2, 3, 5 and 8 seconds until the source is no longer `PENDING`.
+
+- **Failures:** each call has a 4-second limit and one retry. After that the category stays Other, with source `DEFAULT`.
+- **Restarts:** the `PENDING` rows are the work list. At startup and every minute, rows older than one minute are tried once more, then set to `DEFAULT`.
+- **Open edit forms:** the AI update does not change `version`, so it never causes a conflict for a user who is editing.
+
+**Haiku 5.5 settings that matter**
+- Use `effort: low` and leave room in `max_tokens` (1,024), because the model's thinking counts towards that limit.
+- Do not send `temperature`. The model rejects non-default values.
+- Check the stop reason before reading the answer. A refused or cut-off answer becomes Other.
+
+---
+
+## 8. Chat assistant (R4)
+
+### 8.1 One message, step by step
+
+1. The app sends the message. Spring checks chat access, the daily limit and the monthly cap.
+2. Spring redacts the text and creates a random **turn token**. It is linked in memory to the user and chat, and stops working when the reply ends or after 60 seconds.
+3. Spring calls the AI service with the redacted text, today's date, a random chat ID and the turn token.
+4. LangGraph runs a loop: ask Claude, run the requested tool, repeat. The limit is 6 tool calls per message.
+5. Tools call Spring on port 8081 with the turn token. Spring works out the user from the token, runs the query or creates a draft, and returns a redacted result.
+6. When a tool returns totals or a draft, Spring immediately sends a card to the app, built from its own data.
+7. Spring receives the AI's text and collects it one sentence at a time. It restores placeholders, checks amounts, and passes the sentence on.
+
+The app receives the events `status`, `card`, `text`, `done` and `error`.
+
+### 8.2 Tools
+
+| Tool | Does |
+|---|---|
+| `search_expenses` | Finds up to 10 expenses by text, dates, category or amount |
+| `get_totals` | Totals for a period and filters, optionally grouped by category, month or day |
+| `compare_months` | The comparison from the analysis screen |
+| `draft_new_expense` | Creates a draft |
+| `draft_edit_expense` | Creates a draft of a change to one expense |
+| `draft_delete_expense` | Creates a draft of a deletion |
+
+- **No tool accepts a user ID, and no tool saves anything.** Confirm exists only in the app's API, which needs the user's session token. The AI service never has that token.
+- Search results use short labels such as `e1`, valid only in that chat. Real IDs are not sent.
+- **Dates:** the AI passes a full date, or only day and month if the user gave no year. Spring then chooses the year (CHAT-10), so this rule does not depend on the AI.
+- Spring validates every tool input with the same rules as the expense form.
+
+### 8.3 Correct numbers
+
+- Cards are the official answer and contain only values from `ReportingService`.
+- In the AI's text, every rupee amount must appear in this chat's tool results or in the user's messages. A sentence that fails is replaced with "See the figures in the card."
+- The AI is told to refer to the card and not to calculate.
+
+### 8.4 Chat memory
+
+| Kept in | What | Removed |
+|---|---|---|
+| Spring, in memory | What the user sees, placeholder values, current draft, labels | At logout, block, chat switched off, new chat, or 30 minutes idle |
+| AI service, in memory | Redacted conversation, in LangGraph's in-memory store | When Spring tells it to, and by its own 30-minute timer |
+
+A deployment therefore ends open chats. That is accepted, because chats are not meant to be stored.
+
+Three rules for the conversation sent to Haiku 5.5:
+- **Only add to it, never edit it.** Changing earlier content can make the API reject the request.
+- **Put today's date in each user message, not in the system prompt.** Otherwise the prompt changes at midnight and breaks the first rule.
+- **Stay below 100,000 tokens.** Above that, the price is five times higher. At 80,000, the user is asked to start a new chat.
+
+A draft stores the `version` of the expense it changes. If the version differs at Confirm, the draft is refused (CHAT-8). A confirmed draft remembers its result, so a second tap returns the same expense.
+
+### 8.5 Redaction, tracing and limits
+
+**Redaction** replaces each match with a numbered placeholder such as `[PHONE_1]`. Within a chat, the same value always gets the same placeholder.
+
+| Type | Detection |
+|---|---|
+| Email, UPI ID | `name@domain` and `name@bank` patterns |
+| Card | 13-19 digits with a valid check digit, with or without spaces |
+| Aadhaar | 12 digits, with or without spaces |
+| Phone | 10 digits starting with 6-9, with an optional +91 or 0 |
+| PAN | 5 letters, 4 digits, 1 letter |
+| Vehicle | Indian state format and BH series, with or without spaces |
+| Account | Any other run of 9-18 digits |
+
+If a draft contains a placeholder that Spring did not create, the draft is rejected.
+
+**LangSmith**
+- For real users, automatic tracing is switched off in code for each request. We then send a separate record made only of timings, token counts, tool names, error types, model and result status.
+- The default is off. Full tracing needs both a test account named in server configuration and a server setting. That setting stays off in production.
+- **Free plan:** 5,000 traces per month, kept for 14 days. Expected use is about 2,100, so it fits both features. This answers open question 4 in the intent. The AI service stops sending at 4,500. With no card on the account, LangSmith cannot charge for more.
+
+**AI spending cap**
+- Each reply reports its token use. Spring turns this into a cost using prices from configuration and adds it to the month.
+- Before each call, Spring checks that the cap has not been reached. Calls already running can exceed it by a few rupees.
+- As a backstop, a monthly spend limit is also set for the workspace in the Claude Console.
+
+**Provider terms (PRIV-6):** Anthropic deletes API inputs and outputs within 30 days. Content flagged for policy violations can be kept for up to 2 years. Check the terms again before R3, including the one on training, and record the date here.
+
+### 8.6 Prompt injection
+
+Text in expenses could try to give the AI instructions. The protection does not depend on the AI noticing:
+- It can reach only this user's data.
+- It can only create drafts, which the user sees before saving.
+- It has no tool for web access, email or other users.
+- The app shows its replies as plain text, without links or images.
+
+---
+
+## 9. Android app
+
+| Screen | Release |
+|---|---|
+| Login, privacy notice, home, expense list, expense form, profile, update required | R1 |
+| Analysis, admin screens, maintenance message | R2 |
+| Chat | R4 |
+
+**Structure:** each screen has a Compose UI and a ViewModel that holds its state. ViewModels get data from repositories, which call the API. There is no local database.
+
+- Every save, edit or delete makes the home, list and analysis data reload.
+- Amounts are converted from text to paise without floating-point numbers. The app repeats the server's checks for quick feedback, but the server decides.
+- The real version allows only HTTPS. The test version may also use plain HTTP, but only to your PC. The server address is fixed when the APK is built, so changing it needs a new APK. The address is reserved in AWS, so it survives a server rebuild.
+- The APK contains no secrets, because anyone can open an APK and read it.
+- A test version of the app uses the server on your PC and can be installed next to the real one.
+
+**Releasing a new version**
+1. Raise the version number and build a signed APK on your PC.
+2. Test it on your own phone, installed over the previous version.
+3. Share the file, for example through Google Drive.
+4. Raise the server's minimum version only when old versions must stop.
+
+**Google's developer registration (C2):** before R2, create a free limited distribution account in the Android Developer Console, and register the app's name and signing key. It needs a Google account with 2-step verification and a payments profile. Installing from your PC with Android's developer tools (ADB) stays exempt, so R1 is not affected.
+
+---
+
+## 10. Security
+
+| Risk | Protection |
+|---|---|
+| Access to another user's data | Two layers in section 3.1, plus tests that try every endpoint with another user's IDs |
+| SQL injection | Parameterized queries only |
+| Stolen phone or session | Encrypted token, idle limit, log out all, no expenses stored on the phone |
+| Forged Google login | All checks in section 5.1, step 4 |
+| Someone calls the API without the app | Expected. The server never trusts the app, so all checks are on the server. |
+| Strangers sign up | 10-account limit, sign-up email, blocking |
+| AI service compromised | It has no database access, AWS permissions or session tokens, and can only act for the user whose turn is running |
+| Direct call to internal tools | Port 8081 is not published. It needs a shared secret and a turn token. |
+| Fake IP address to avoid limits | Only Caddy's forwarded address is trusted |
+| Leaked secrets | AWS Parameter Store (encrypted). Each container gets only its own secrets. |
+| Data in logs | Logs use an approved list of fields. Request bodies are never logged, and Caddy leaves out IP addresses and query strings. A test looks for planted values. |
+| Server access | No SSH. AWS Session Manager with multi-factor login. |
+
+**Network**
+- Only port 443 is open.
+- PostgreSQL is on a private container network that only Spring Boot can join. The AI service cannot reach it.
+- Containers cannot use the server's AWS permissions. Spring Boot gets its own key, which can only send notification emails.
+- The disk and backups are encrypted.
+
+---
+
+## 11. Deployment and operations
+
+**Pipelines (GitHub Actions)**
+
+In `spend-cairn-api`, `spend-cairn-android` and `spend-cairn-ai`, each for its own code:
+1. Build and test.
+2. Scan: Semgrep (code), Trivy (dependencies and images), Gitleaks (secrets). Critical or high findings stop the build.
+3. For the backend and AI service only: build the server image and store it in Amazon's registry (ECR), using short-lived AWS access instead of stored keys.
+
+In `spend-cairn`, which deploys both server images:
+1. Scan the infrastructure files with Trivy and Gitleaks.
+2. **After you approve,** the server pulls the image versions named in the Compose file, runs database migrations and restarts. Expect a short interruption.
+
+The Compose file names exact image versions, so it records which backend and AI service run together. Rolling back means deploying the previous image. Each migration must therefore also work with the previous version of the backend.
+
+| Topic | Approach |
+|---|---|
+| HTTPS | Caddy gets a free Let's Encrypt certificate for the reserved IP address and renews it. Apps do not name the server when connecting to a bare IP address, so Caddy's `default_sni` must be set to that address. A daily check sends an alert if fewer than 2 days remain. |
+| Backups | Every night, a script on the server runs `pg_dump` and copies the file to a private, encrypted S3 bucket. Files are deleted after 7 days, so a missing backup sends an alert the same day. |
+| Restore test | In R1, restore into a second database on the server and compare row counts and totals. Write down the steps for a full rebuild. |
+| Logs | Sent to CloudWatch by Docker, kept 30 days |
+| Alerts and sign-up emails | Amazon SNS, which emails the admin and needs no domain. Alerts cover server failure, low disk space, repeated errors, and the AI cap at 80% and 100%. |
+| Budget | AWS budget alerts at 50%, 80% and 100% of ₹3,500 minus the AI costs, which are billed separately |
+| Updates | Server security updates install automatically. Dependency updates are proposed weekly. PostgreSQL updates are done by hand after a backup. |
+
+There is no permanent test server. Development and tests run on your PC and in the pipeline.
+
+---
+
+## 12. Testing
+
+| What | How |
+|---|---|
+| Money rules (spec 3.2) | Tests against a real PostgreSQL, through the API |
+| Matching totals (MON-10) | Random expenses, then compare home, list, analysis and chat tools with a separate simple calculation |
+| Periods | Fixed dates: month ends, 29 February, 31 March and 1 April, and midnight in India |
+| Data separation | Two users and every endpoint. Row security is also tested with the application's filter removed. |
+| Login | Wrong app, expired, reused and altered tokens. Two sign-ups at once for the tenth place. |
+| Admin privacy (ADM-3) | Check admin responses against an approved list of fields |
+| Redaction | A set of real-looking and tricky examples. A fake AI provider records what is sent, and the test fails if a planted value appears. |
+| Tracing (PRIV-7) | A fake LangSmith records what is sent, including when errors occur |
+| AI accuracy | At least 100 Indian descriptions, such as "Zepto milk bread" and "FASTag recharge". Run when the prompt or model changes, because each run costs money. |
+| Chat | Scripted conversations covering spec section 4.8, including manipulation attempts. The key check is that the database never changes without Confirm. |
+| App | Unit tests for ViewModels and amounts, UI tests for adding, editing and filtering, and a check on a real phone before each release |
+| Load and memory | k6 with the PERF-1 load, on the real server before others use it |
+
+Locally, tests use a separate database in your PostgreSQL installation. In the pipeline, GitHub starts a temporary PostgreSQL.
+
+---
+
+## 13. How we work
+
+You want to follow the code and architecture closely, so every change is made in small steps:
+
+1. **Before coding:** a short explanation of what will change, why, and which files are involved.
+2. **One idea per change,** small enough to read in one sitting.
+3. **After coding:** a summary, how to run it yourself, and the test results.
+4. **You review the diff. Nothing is committed, pushed or deployed until you say so.**
+5. Commit messages explain the reason, not just the change.
+6. Important choices get a short note in `docs/decisions/`: the problem, the options and the decision.
+7. This design is updated together with any change that affects it. The code and the design are in different repositories, so this takes two commits, reviewed together. Each commit message mentions the related change.
+
+---
+
+## 14. Build order
+
+**Before starting:** install Android Studio and PostgreSQL 18, and create the four private GitHub repositories (section 2.3), an AWS account with budget alerts, and a Google Cloud project. A Claude Console workspace and LangSmith account are needed from R3.
+
+**R1 Core tracking**
+1. Repositories and a minimal backend, AI service and app that run on your PC
+2. Pipelines and scans
+3. AWS server with all containers, HTTPS on the IP address (T6), and the app talking to it
+4. **Memory test (T3).** The AI service has no features yet, but loads its real libraries.
+5. Database, row security, Google login, sessions, privacy notice
+6. Expenses, money rules and expense list
+7. Home screen
+8. Profile, account deletion, update check
+9. Rate limits, backup and restore test, load test, security check
+
+**R2 Analysis and admin**
+1. Breakdown, trend, comparison
+2. Admin screens, blocking, maintenance mode, log out all
+3. Google developer registration, sign-up emails, open sign-up up to 10 accounts
+
+**R3 AI categorization**
+1. Redaction and its tests, before any real AI call
+2. Limits and spending cap
+3. Tracing and its test
+4. Categorization, accuracy test, new privacy notice
+
+**R4 Chat assistant**
+1. Thin version with one question type, to measure speed (T7)
+2. Search and totals, with cards and the amount check
+3. Drafts and confirmation
+4. Chat test set, per-user switch, updated notice
+
+---
+
+## 15. Sources
+
+Checked on 23 December 2026.
+
+- AWS prices: public price lists for EC2, RDS and VPC in `ap-south-1`, published 18 December 2026
+- Android developer registration: [overview](https://developer.android.com/developer-verification), [limited distribution](https://developer.android.com/developer-verification/guides/limited-distribution), [questions](https://developer.android.com/developer-verification/guides/faq)
+- Google login: [Android guide](https://developer.android.com/identity/sign-in/credential-manager-siwg-implementation), [checking the token](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token), [test user rules](https://support.google.com/cloud/answer/15549945), [setup walkthrough](https://codelabs.developers.google.com/sign-in-with-google-android)
+- HTTPS for IP addresses: [Let's Encrypt](https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability), [Caddy issue](https://github.com/caddyserver/caddy/issues/7399)
+- [Anthropic data retention](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data)
+- LangSmith: [pricing](https://www.langchain.com/pricing), [billing limits](https://docs.langchain.com/langsmith/billing), [hiding data](https://docs.langchain.com/langsmith/mask-inputs-outputs)
+- [Spring Boot support dates](https://endoflife.date/spring-boot)
+
+**Not confirmed:** when Google's registration rule reaches India, and which Caddy release first fully supports IP certificates. We test the second one early in R1.
