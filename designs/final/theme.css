@@ -1,0 +1,66 @@
+/* Taxi: Mumbai's black and yellow, on plain white and grey. This is the only file with app colours in it.
+   Both modes use the same names. Selection and the add button are black in light mode and yellow in dark mode.
+   Deleting is yellow with black text instead of red, like a hazard sign. */
+.ph {
+  --bg: #FAFAF8;  /* page */
+  --sf: #FFFFFF;  /* raised surface: bottom bar, cards */
+  --soft: #EEEDE8;  /* filter bar, day headings, icon background */
+  --ink: #1A1A18;  /* text */
+  --mute: #57564F;  /* secondary text */
+  --line: #D6D5CC;  /* thin rules */
+  --edge: #7E7D74;  /* outlines of controls */
+  --act: #1F1F1C;  /* main button, selection, progress and bars */
+  --on: #FFD22E;  /* text and icons on act */
+  --acc: #1F1F1C;  /* add button */
+  --onacc: #FFD22E;  /* plus on the add button */
+  --rule: #1F1F1C;  /* strong rule above and below tables */
+  --pc: #FFE07A;  /* your own chat messages */
+  --onpc: #1F1B08;  /* text on pc */
+  --red: #B3261E;  /* error text and the Delete account link, nothing else */
+  --dg: #FFCF24;  /* delete and block actions */
+  --ondg: #1A1A18;  /* text on dg */
+  --gr: #FFCF24;  /* ground under the stones, login panel */
+  --s1: #2B2B28;  /* stones 1 to 5, also mixed into category icon backgrounds */
+  --s2: #F2BE1A;
+  --s3: #8C8B82;
+  --s4: #5A5850;
+  --s5: #C9C7BB;
+  --h1: #FFF1B8;  /* calendar shades, lowest to highest spending */
+  --h2: #FFD84A;
+  --h3: #66645A;
+  --h4: #1F1F1C;
+  --t3: #fff;  /* text on h3 */
+  --t4: #FFD22E;  /* text on h4 */
+}
+
+[data-mode=dark] .ph {
+  --bg: #121211;  /* page */
+  --sf: #1D1D1B;  /* raised surface: bottom bar, cards */
+  --soft: #2B2B28;  /* filter bar, day headings, icon background */
+  --ink: #F3F2EC;  /* text */
+  --mute: #B4B3AA;  /* secondary text */
+  --line: #3D3D38;  /* thin rules */
+  --edge: #86857B;  /* outlines of controls */
+  --act: #FFCF24;  /* main button, selection, progress and bars */
+  --on: #1A1A18;  /* text and icons on act */
+  --acc: #FFCF24;  /* add button */
+  --onacc: #1A1A18;  /* plus on the add button */
+  --rule: #FFCF24;  /* strong rule above and below tables */
+  --pc: #57480C;  /* your own chat messages */
+  --onpc: #FFF3C4;  /* text on pc */
+  --red: #FFA99F;  /* error text and the Delete account link, nothing else */
+  --dg: #FFCF24;  /* delete and block actions */
+  --ondg: #1A1A18;  /* text on dg */
+  --gr: #4A3E0C;  /* ground under the stones, login panel */
+  --s1: #6E6D65;  /* stones 1 to 5, also mixed into category icon backgrounds */
+  --s2: #FFCF24;
+  --s3: #A3A298;
+  --s4: #87857A;
+  --s5: #D8D6CA;
+  --h1: #332E17;  /* calendar shades, lowest to highest spending */
+  --h2: #665410;
+  --h3: #D3A812;
+  --h4: #FFE99A;
+  --t3: #1A1A18;  /* text on h3 */
+  --t4: #1A1A18;  /* text on h4 */
+}
