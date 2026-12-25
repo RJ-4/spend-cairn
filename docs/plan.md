@@ -1,8 +1,13 @@
 # SpendCairn: Build Plan
 
-*Last updated: 24 December 2026.*
+*Last updated: 25 December 2026.*
 
-**Current position:** nothing has been built yet. The next step is 0.1.
+**Current position:** steps 0.1, 0.2 and 0.3 are built, reviewed and in pull requests. They are not ticked until those are merged and the proof is shown.
+
+- Pull requests: [api](https://github.com/RJ-4/spend-cairn-api/pull/2), [ai](https://github.com/RJ-4/spend-cairn-ai/pull/2), [android](https://github.com/RJ-4/spend-cairn-android/pull/2), and the one in `shared` that adds this note.
+- Next: the owner reviews and merges them. Then tick the three steps with links, in a small pull request, and start 0.4.
+- The proof for 0.3 still needs the light and dark screenshots added to the `android` pull request.
+- The owner still has to confirm the temporary screen's wording ("Server not reachable" and "Check again").
 
 This is the order in which the app is built, and the proof each step needs. [spec.md](spec.md) says what the app must do, and [technical-design.md](technical-design.md) says how. IDs such as MON-5 are requirements in the specification.
 
@@ -13,6 +18,7 @@ There is one plan for all four repositories, because most phases touch more than
 ## 1. How to use this plan
 
 - Work from top to bottom. A step can take several pull requests, each with one idea.
+- **Update "Current position" whenever work stops,** also before anything is merged: what is done, on which branches, and what comes next. A new session starts from it.
 - **Tick a step** only when its pull requests are merged and its proof was shown. Add links to them after the step, and update "Current position" above.
 - **A phase ends** when all its steps are ticked, the owner has done the phase check, and the owner approves. The next phase starts after that.
 - If a step turns out to be wrong or too large, change this plan first.

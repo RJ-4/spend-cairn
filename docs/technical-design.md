@@ -470,6 +470,7 @@ Text in expenses could try to give the AI instructions. The protection does not 
 - Every save, edit or delete makes the home, list and analysis data reload.
 - Amounts are converted from text to paise without floating-point numbers. The app repeats the server's checks for quick feedback, but the server decides.
 - The real version allows only HTTPS. The test version may also use plain HTTP, but only to your PC. The server address is fixed when the APK is built, so changing it needs a new APK. The address is reserved in AWS, so it survives a server rebuild.
+- From Android 17, reaching your PC over the local network needs the "nearby devices" permission. Only the test version declares and asks for it.
 - The APK contains no secrets, because anyone can open an APK and read it.
 - A test version of the app uses the server on your PC and can be installed next to the real one.
 
@@ -595,4 +596,6 @@ Checked on 23 December 2026.
 - LangSmith: [pricing](https://www.langchain.com/pricing), [billing limits](https://docs.langchain.com/langsmith/billing), [hiding data](https://docs.langchain.com/langsmith/mask-inputs-outputs)
 - [Spring Boot support dates](https://endoflife.date/spring-boot)
 
-**Not confirmed:** when Google's registration rule reaches India, which Caddy release first fully supports IP certificates, and how well Flyway works with PostgreSQL 19. On 24 December 2026 its documentation listed support only up to version 18. We test the last two early in R1.
+**Flyway and PostgreSQL 19:** tested in step 0.1 on 24 December 2026. Flyway 12.11.0, the version Spring Boot 4.2.1 manages, runs migrations on PostgreSQL 19.0. On every start it warns that it has been verified only up to version 18. Newer Flyway releases say the same, so we keep the managed version. A test in `spend-cairn-api` runs the migrations on PostgreSQL 19.
+
+**Not confirmed:** when Google's registration rule reaches India, and which Caddy release first fully supports IP certificates. We test the Caddy point early in R1.

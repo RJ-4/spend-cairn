@@ -21,6 +21,8 @@ Read the parts of the specification and design that cover your task before you p
 
 The owner follows every change closely, to learn from the project.
 
+Start by reading "Current position" in `docs/plan.md`, and update it before you stop, so that the next session can continue.
+
 1. Before coding, explain briefly what will change, why, and in which files.
 2. Keep to one idea per change, small enough to read in one sitting.
 3. Afterwards, give a summary, how to run it, and the real test results, including failures.
@@ -39,6 +41,7 @@ Build only what the specification or the owner asks for. Suggest extras instead 
 - **Money** is stored and calculated as whole paise, never as floating-point numbers.
 - **The backend decides.** It holds the rules and calculates every total. The app and the AI service do not.
 - **Tests** come with the code they check. Name the requirement ID in the test when there is one. Never weaken or skip a test to make it pass.
+- **Document every class and function** you write, tests included: its purpose, its parameters, what it returns, and which exceptions it throws, or that it throws none. Change the text when the code changes. Each repository's `AGENTS.md` gives the format.
 - **Writing:** use plain, short English in documents, comments and messages.
 
 ## Commands

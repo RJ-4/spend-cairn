@@ -4,7 +4,7 @@ SpendCairn is a personal expense tracker for users in India. A user logs in, rec
 
 It is a non-commercial hobby project: an Android app shared directly with a few family members and friends. The code is public, but the app is not offered to the public.
 
-**Status:** design finished, no code yet.
+**Status:** design finished. The backend, app and AI service exist as skeletons with no features yet.
 
 ## Repositories
 
