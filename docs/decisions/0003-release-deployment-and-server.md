@@ -16,6 +16,16 @@
 - Only the owner starts a deployment, so pressing the button is the approval.
 - Deploy reaches the server through Systems Manager Run Command, so no port has to be opened.
 
+## Where the version number comes from
+
+**Problem:** every stored image needs its own number, and a number typed by hand can be wrong or already used.
+
+**Options:** type it when pressing Release, keep it in a file, or work it out from the latest Git tag.
+
+**Decision:** Release works it out from the latest Git tag. The owner only chooses patch (the default), minor or major. A file would need an extra pull request for every release, because `main` is protected.
+
+Putting the new version into the Compose file stays a pull request made by hand. Release could open it, but would need a stored key with write access to `spend-cairn`.
+
 ## The server's system
 
 **Problem:** the design named no operating system, but needs automatic security updates and Docker Compose.

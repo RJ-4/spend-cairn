@@ -104,8 +104,8 @@ The repositories are public, so all proof uses made-up data and contains no secr
   - Build: a private S3 bucket for the Terraform state, created by hand. Then Terraform for the server with Ubuntu 26.04 LTS, encrypted disk, reserved address, image storage, secrets store and budget alerts. No SSH.
   - Proof: Trivy finds no critical or high issue. The owner reads the Terraform plan and its cost before it is applied. The owner opens the server with Session Manager, which shows that AWS's agent runs on Ubuntu 26.04.
 - [ ] **1.2 Server images** (`api`, `ai`)
-  - Build: ARM images, built and scanned on every push. A Release button stores one in ECR under a version number, with short-lived AWS access.
-  - Proof: a push stores no image. The owner presses Release in both repositories, and both images start on the server. Using a version again is refused. No AWS key is stored in GitHub.
+  - Build: ARM images, built and scanned on every push. A Release button works out the next version number and stores one in ECR under it, with short-lived AWS access.
+  - Proof: a push stores no image. The owner presses Release in both repositories, and both images start on the server. A second release gets the next number by itself, and a release with a failing test stores nothing and uses no number. No AWS key is stored in GitHub.
 - [ ] **1.3 Containers and HTTPS** (`shared`) SEC-4
   - Build: Compose file with memory limits, Caddy, a private network for PostgreSQL, and a daily certificate check that sends an alert.
   - Proof: a scan from outside finds only port 443. The AI container cannot reach PostgreSQL. The certificate has renewed by itself at least once, and a test alert arrived.

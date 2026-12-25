@@ -530,7 +530,9 @@ In `spend-cairn`: scan the infrastructure files with Trivy.
 
 Both are workflows that you start with GitHub's "Run workflow" button. Only people with write access to the repository can use it.
 
-1. **Release,** in `spend-cairn-api` and `spend-cairn-ai`: you enter a version such as `1.2.0`. The workflow takes the code from `main`, repeats the checks above, stores the image in Amazon's registry (ECR) and tags the commit. A version can be used only once, so it always means the same image.
+1. **Release,** in `spend-cairn-api` and `spend-cairn-ai`: the workflow takes the code from `main`, repeats the checks above, works out the next version number, stores the image in Amazon's registry (ECR) and tags the commit. Its summary shows the new version. If a check fails, nothing is stored and no number is used.
+   - **Version number:** one higher than the latest Git tag, starting at `0.1.0`. After `1.2.3`, a patch (the default) gives `1.2.4`, a minor change `1.3.0` and a major change `2.0.0`. You choose the kind from a list. The backend and the AI service are numbered separately.
+   - A version is used only once, so it always means the same image.
 2. **Choose the versions:** a pull request in `spend-cairn` puts the new version into the Compose file.
 3. **Deploy,** in `spend-cairn`: the server pulls the image versions named in the Compose file on `main`, runs database migrations and restarts. Expect a short interruption. Pressing the button is your approval, so there is no second approval step.
 

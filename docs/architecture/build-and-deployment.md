@@ -11,7 +11,7 @@ flowchart TB
         android["<b>spend-cairn-android</b><br/>secret check, build, tests,<br/>Semgrep, Trivy"]
         services["<b>spend-cairn-api, spend-cairn-ai</b><br/>secret check, build, tests,<br/>Semgrep, Trivy, ARM image<br/>(built, but not stored)"]
         shared["<b>spend-cairn</b><br/>secret check, Trivy on<br/>Terraform and Compose files"]
-        release["<b>Release button</b>, in each of the two<br/>repeats the checks on main,<br/>stores the image, tags the commit"]
+        release["<b>Release button</b>, in each of the two<br/>repeats the checks on main,<br/>sets the next version number,<br/>stores the image, tags the commit"]
         deploy["<b>Deploy button</b>, in spend-cairn<br/>uses the Compose file on main,<br/>or an earlier commit to roll back"]
     end
 
@@ -31,7 +31,7 @@ flowchart TB
     android -.->|"merged code"| apk
     apk --> own
     own -.->|"share the file, for example<br/>through Google Drive"| family
-    services -.->|"owner enters<br/>a version"| release
+    services -.->|"owner presses<br/>Release"| release
     release -->|"image, with short-lived<br/>AWS access"| ecr
     release -.->|"new version goes into the<br/>Compose file (pull request)"| shared
     shared -.->|"owner presses<br/>Deploy"| deploy
