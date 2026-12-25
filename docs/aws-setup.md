@@ -1,0 +1,183 @@
+# AWS setup
+
+How to create SpendCairn's AWS resources in the console, and how to delete them. The same steps are used for a rebuild. Every change made in the console is also made here, in the same round ([decision 0005](decisions/0005-aws-console-instead-of-terraform.md)).
+
+**Costs start in section 5**, when the server is launched: about ₹1,500 a month with GST ([design 1.1](technical-design.md#11-cost)). There is no free tier.
+
+## Rules for every section
+
+- Sign in as your **admin user**, not the root user.
+- Choose the region **Asia Pacific (Mumbai) `ap-south-1`**, at the top right. A resource created in another region is easy to forget, and still costs money. IAM and Budgets have no region.
+- Give everything the **tag** with key `project` and value `spend-cairn`. It shows what belongs to this app when you delete it.
+- **Never put these in Git, an issue or a chat with a coding agent:** the account number, the server's address, email addresses or passwords. The repository is public.
+- Follow the sections in order.
+
+## Before you start
+
+| Check | Why |
+|---|---|
+| The root user has MFA and no access keys (IAM dashboard, while signed in as root) | The root user can do anything, and its use cannot be limited |
+| Your admin user can open **Billing and Cost Management → Budgets** | If access is denied, sign in as root, open **Account**, and activate **IAM user and role access to Billing information** |
+| **VPC → Your VPCs** shows a default VPC in Mumbai | The server uses it, so there is no network to build |
+
+## 1. Budget alerts
+
+They come first, so that a mistake later is noticed.
+
+**Billing and Cost Management → Budgets → Create budget → Customize (advanced) → Cost budget**
+
+| Setting | Value | Reason |
+|---|---|---|
+| Name | `spend-cairn-monthly` | The check script will look for it |
+| Period | Monthly, recurring | The limit is per month |
+| Method and amount | Fixed, **$29** | ₹3,500, less 18% GST, less the ₹200 AI cap (LIM-4), at ₹93 a dollar. If AWS counts GST, an alert comes early, never late. |
+| Filters | None | A forgotten resource without the tag must count too. If the account is used for other things, their cost counts as well. |
+| Alerts | 50%, 80% and 100% of the amount, **Actual**, to your email | |
+
+Skip the actions page. If AWS sends an email to confirm your address, confirm it, or the alerts will not arrive.
+
+The expected bill is $14 to $15, so the 50% alert normally arrives near the end of a month.
+
+## 2. Image storage
+
+**Elastic Container Registry → Private registry → Repositories → Create repository**, once for each name: `spend-cairn-api` and `spend-cairn-ai`.
+
+| Setting | Value | Reason |
+|---|---|---|
+| Visibility | Private | Only our role can read the images |
+| Image tag mutability | **Immutable**, without exclusions | A version number must always mean the same image |
+| Encryption | AES-256 | Free. A KMS key costs extra. |
+
+Then add the tag to each repository.
+
+## 3. The server's role
+
+The role is what the server may do in AWS. It gets no stored keys.
+
+**IAM → Roles → Create role**
+
+1. Trusted entity: **AWS service**, use case **EC2**.
+2. Permission: attach **`AmazonSSMManagedInstanceCore`**. It lets AWS's agent connect, so that you can open the server without SSH.
+3. Name: `spend-cairn-server`. Add the tag. Create it.
+4. Open the role, **Add permissions → Create inline policy → JSON**, paste this, and name it `spend-cairn-server`:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "SignInToImageStorage",
+      "Effect": "Allow",
+      "Action": "ecr:GetAuthorizationToken",
+      "Resource": "*"
+    },
+    {
+      "Sid": "DownloadOurImages",
+      "Effect": "Allow",
+      "Action": [
+        "ecr:BatchCheckLayerAvailability",
+        "ecr:BatchGetImage",
+        "ecr:GetDownloadUrlForLayer"
+      ],
+      "Resource": "arn:aws:ecr:ap-south-1:*:repository/spend-cairn-*"
+    },
+    {
+      "Sid": "ReadOurSecrets",
+      "Effect": "Allow",
+      "Action": ["ssm:GetParameter", "ssm:GetParameters", "ssm:GetParametersByPath"],
+      "Resource": "arn:aws:ssm:ap-south-1:*:parameter/spend-cairn/*"
+    }
+  ]
+}
+```
+
+The `*` in the two addresses stands for the account number, so that it does not appear in the repository.
+
+**Secrets** will be kept in **Parameter Store**, under `/spend-cairn/`. There is nothing to create yet: step 1.3 adds the first ones.
+
+`AmazonSSMManagedInstanceCore` also lets the server read **every** parameter in this account. Keep nothing there that the server must not see.
+
+## 4. Firewall
+
+**EC2 → Security Groups → Create security group**
+
+| Setting | Value | Reason |
+|---|---|---|
+| Name and description | `spend-cairn-server` | |
+| VPC | The default VPC | |
+| Inbound rules | One only: **HTTPS** (TCP 443) from **Anywhere-IPv4** | SEC-4. There is no port 22, because there is no SSH, and no port 80, because Caddy can get its certificate over 443. |
+| Outbound rules | Leave as they are | The server downloads updates and calls AWS |
+
+Add the tag.
+
+## 5. Server
+
+**EC2 → Instances → Launch instances.** Set only what is listed, and leave the rest.
+
+| Setting | Value | Reason |
+|---|---|---|
+| Name | `spend-cairn-server` | |
+| Additional tags | The `project` tag, for **Instances**, **Volumes** and **Network interfaces** | So the disk is tagged too |
+| Image | Quick Start → Ubuntu → **Ubuntu Server 26.04 LTS**, architecture **64-bit (Arm)**, from a verified provider | [Decision 0003](decisions/0003-release-deployment-and-server.md) |
+| Instance type | **`t4g.small`** (2 GB) | [Design 1.2](technical-design.md#12-memory) |
+| Key pair | **Proceed without a key pair** | No SSH |
+| Network | Default VPC, **Auto-assign public IP: Enable** | The setup needs the internet on the first start, before the reserved address exists |
+| Security group | Select the existing `spend-cairn-server` | |
+| Storage | **20 GiB gp3** | |
+| Storage → advanced | **Encrypted**, key `aws/ebs`, delete on termination | The database will be on this disk |
+
+Open **Advanced details**:
+
+| Setting | Value | Reason |
+|---|---|---|
+| IAM instance profile | `spend-cairn-server` | The role from section 3 |
+| Shutdown behaviour | Stop | Shutting down must not delete the server |
+| Termination protection | **Enable** | It cannot be deleted by one wrong click |
+| Detailed CloudWatch monitoring | Disable | Costs extra |
+| Credit specification | **Standard** | The server can never cost more than its fixed price. With "Unlimited", a program stuck in a loop would add to the bill. The price: it is slow while it has no CPU credits, mostly just after the first start. |
+| Metadata accessible | Enabled | |
+| Metadata version | **V2 only (token required)** | The older version is easier to misuse |
+| Metadata response hop limit | **1** | Containers then cannot use the server's role |
+| User data | **Choose file:** [`infra/server-setup.sh`](../infra/server-setup.sh) from your copy of this repository | It installs AWS's agent if missing, swap and Docker |
+
+Launch the instance.
+
+## 6. Reserved address
+
+The app is built with this address, so it must survive a rebuild.
+
+**EC2 → Elastic IPs → Allocate Elastic IP address**, with the tag. Then **Actions → Associate Elastic IP address**, and choose `spend-cairn-server`.
+
+It costs money for as long as you hold it, also without a server.
+
+## 7. Open the server
+
+Wait about five minutes. Then **EC2 → Instances → `spend-cairn-server` → Connect → Session Manager → Connect**, and run:
+
+```
+cloud-init status --wait
+sudo grep spend-cairn-setup /var/log/cloud-init-output.log
+```
+
+The setup worked if the first command ends with `status: done` and the second ends with `spend-cairn-setup: finished`. The first setup can take more than ten minutes.
+
+Copy only these lines when you report. The rest of the log contains the server's addresses.
+
+- **Connect is greyed out:** wait a few more minutes, then check that the instance has the role and a public address.
+- **The setup failed:** report the `spend-cairn-setup` lines and the last error. It is safe to run the file again with `sudo bash`.
+
+## Deleting everything
+
+First download a final backup, once there is data. Then, in Mumbai, in this order:
+
+- [ ] **EC2 instance:** Actions → Instance settings → turn off termination protection, then terminate it.
+- [ ] **Volumes and snapshots:** none with the tag is left.
+- [ ] **Elastic IP:** release it. It is charged until you do.
+- [ ] **ECR:** delete both repositories.
+- [ ] **Security group:** delete `spend-cairn-server`.
+- [ ] **IAM role:** delete `spend-cairn-server`.
+- [ ] **Parameter Store:** delete everything under `/spend-cairn/`.
+- [ ] **Tag Editor** (in Resource Groups): a search in all regions for `project` = `spend-cairn` finds nothing.
+- [ ] **Next month's bill** shows no new cost. Then delete the budget.
+
+A step that adds a resource also adds it to this list.
