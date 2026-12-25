@@ -2,13 +2,10 @@
 
 *Last updated: 25 December 2026.*
 
-**Current position:** steps 0.1, 0.2 and 0.3 are built and merged. They are not ticked until their proof is shown.
+**Current position:** steps 0.1, 0.2 and 0.3 are done. Next is 0.4, the pipelines.
 
-- Merged pull requests: [api](https://github.com/RJ-4/spend-cairn-api/pull/2), [ai](https://github.com/RJ-4/spend-cairn-ai/pull/2), [android](https://github.com/RJ-4/spend-cairn-android/pull/2), and [shared](https://github.com/RJ-4/spend-cairn/pull/5).
-- In review: rules for code structure, design patterns and 80% coverage, on the branch `docs/code-structure-rules` in all four repositories.
-- Next: the owner reviews and merges those. Then tick the three steps with links, in a small pull request, and start 0.4, which now includes the coverage check.
-- The proof for 0.3 still needs the light and dark screenshots added to the `android` pull request.
-- The owner still has to confirm the temporary screen's wording ("Server not reachable" and "Check again").
+- After 0.4 comes the Phase 0 check: the owner starts all three programs from the README instructions alone.
+- Watch in CI: one backend test failed once in 14 local runs. Its name was lost. The database-down health test, with its 5-second limit, is the likeliest.
 - Steps 1.1, 1.2 and 1.4 now follow [decision 0003](decisions/0003-release-deployment-and-server.md): Release and Deploy buttons, Ubuntu, and the Terraform state in S3.
 
 This is the order in which the app is built, and the proof each step needs. [spec.md](spec.md) says what the app must do, and [technical-design.md](technical-design.md) says how. IDs such as MON-5 are requirements in the specification.
@@ -20,8 +17,9 @@ There is one plan for all four repositories, because most phases touch more than
 ## 1. How to use this plan
 
 - Work from top to bottom. A step can take several pull requests, each with one idea.
-- **Update "Current position" whenever work stops,** also before anything is merged: what is done, on which branches, and what comes next. A new session starts from it.
-- **Tick a step** only when its pull requests are merged and its proof was shown. Add links to them after the step, and update "Current position" above.
+- **Update "Current position" whenever work stops,** also before anything is merged: what is done, on which branches, and what comes next. A new session starts from it, and first checks it against the merged and open pull requests, because the owner may merge after a session has stopped.
+- **Update this plan in the same round of pull requests as the work,** written as it should read after merging: ticks, links and "Current position". For work in another repository, open a companion pull request in `shared`. The owner merges it last. If review changes the work, change it too.
+- **Tick a step** only when its proof was shown. Add links to its pull requests after the step. Merging the plan's pull request confirms the step is done.
 - **A phase ends** when all its steps are ticked, the owner has done the phase check, and the owner approves. The next phase starts after that.
 - If a step turns out to be wrong or too large, change this plan first.
 
@@ -84,13 +82,13 @@ The repositories are public, so all proof uses made-up data and contains no secr
 
 ### Phase 0. Foundations
 
-- [ ] **0.1 Backend skeleton** (`api`)
+- [x] **0.1 Backend skeleton** (`api`): [api#2](https://github.com/RJ-4/spend-cairn-api/pull/2), [shared#5](https://github.com/RJ-4/spend-cairn/pull/5)
   - Build: a Spring Boot app with a health endpoint and a first Flyway migration.
   - Proof: a test runs the migration on PostgreSQL 19. This settles the open question of whether Flyway supports it.
-- [ ] **0.2 AI service skeleton** (`ai`)
+- [x] **0.2 AI service skeleton** (`ai`): [ai#2](https://github.com/RJ-4/spend-cairn-ai/pull/2), [shared#5](https://github.com/RJ-4/spend-cairn/pull/5). At rest: about 140 MiB, on Windows
   - Build: a FastAPI app with a health endpoint. It loads LangGraph and the Claude library but has no features.
   - Proof: a test calls the health endpoint. The memory used at rest is recorded.
-- [ ] **0.3 App skeleton** (`android`)
+- [x] **0.3 App skeleton** (`android`): [android#2](https://github.com/RJ-4/spend-cairn-android/pull/2), [shared#5](https://github.com/RJ-4/spend-cairn/pull/5)
   - Build: the Taxi theme and fonts, and one temporary screen showing whether the server can be reached. A test version and a real version.
   - Proof: both versions build, screenshots in light and dark, and the screen reacts when the backend is stopped.
 - [ ] **0.4 Pipelines** (`api`, `android`, `ai`) SEC-7

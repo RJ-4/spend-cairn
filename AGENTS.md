@@ -22,7 +22,7 @@ Read the parts of the specification and design that cover your task before you p
 
 The owner follows every change closely, to learn from the project.
 
-Start by reading "Current position" in `docs/plan.md`, and update it before you stop, so that the next session can continue.
+Start by reading "Current position" in `docs/plan.md`, and update it before you stop, so that the next session can continue. When you raise pull requests for a plan step, update the plan in the same round, as section 1 of the plan describes. Do not leave it for after the merge.
 
 1. Before coding, explain briefly what will change, why, and in which files.
 2. Keep to one idea per change, small enough to read in one sitting.
