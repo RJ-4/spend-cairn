@@ -67,6 +67,8 @@ A 1 GB swap file absorbs short peaks. The R1 test passes if no container is kill
 
 ## 2. Architecture
 
+A short overview is below. Larger diagrams are in [architecture/](architecture/): [components and services](architecture/components.md), and [build and deployment](architecture/build-and-deployment.md).
+
 ```
      Android app (Kotlin)
               |
@@ -129,7 +131,7 @@ There are four public GitHub repositories. `spend-cairn` holds everything shared
 
 ```
 spend-cairn/               shared repository
-  docs/                    intent, spec, design, plan, decisions
+  docs/                    intent, spec, design, plan, decisions, architecture diagrams
   infra/                   Terraform, Compose files, Caddy configuration
   .gitignore               ignores the three folders below
   spend-cairn-api/         own repository: Spring Boot backend

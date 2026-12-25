@@ -10,6 +10,7 @@ This file holds the rules for all four repositories. Each of the other three has
 |---|---|
 | `docs/spec.md` | What the app must do. Requirements have IDs such as MON-5. |
 | `docs/technical-design.md` | How it is built, tested and deployed |
+| `docs/architecture/` | Mermaid diagrams of the components, and of build and deployment. Update them when the design changes. |
 | `docs/plan.md` | The build order, the current position, and the proof each step needs |
 | `docs/intent.md` | The original idea. The specification and design win where they differ. |
 | `designs/final/` | The chosen look of the app. The other folders in `designs/` are earlier options. |
