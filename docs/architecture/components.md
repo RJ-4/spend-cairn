@@ -8,7 +8,7 @@ flowchart TB
     user(["Users: up to 10<br/>family and friends"])
     app["<b>Android app</b><br/>Kotlin, Jetpack Compose<br/>stores no expenses"]
 
-    subgraph ec2["Our server: one AWS EC2 machine in Mumbai, Docker Compose"]
+    subgraph ec2["Our server: one AWS EC2 machine in Mumbai, Ubuntu 26.04 LTS, Docker Compose"]
         caddy["<b>Caddy</b><br/>HTTPS, the only open port"]
         api["<b>Backend</b>: Java, Spring Boot<br/>all rules, totals, permissions,<br/>redaction and AI limits"]
         ai["<b>AI service</b>: Python,<br/>FastAPI, LangGraph<br/>no database access<br/>(from R3)"]
@@ -25,8 +25,8 @@ flowchart TB
     subgraph aws["AWS managed services"]
         ssm["<b>Parameter Store</b><br/>secrets"]
         s3[("<b>S3</b><br/>encrypted backups,<br/>kept 7 days")]
-        cw["<b>CloudWatch</b><br/>logs, kept 30 days"]
-        sns["<b>SNS</b><br/>emails to the admin,<br/>also for server alerts"]
+        cw["<b>CloudWatch</b><br/>logs, kept 30 days,<br/>and server alarms,<br/>emailed through SNS"]
+        sns["<b>SNS</b><br/>emails to the admin"]
     end
 
     user --> app
@@ -42,7 +42,7 @@ flowchart TB
     ai -->|"measurements, no content<br/>from real users"| smith
     db -->|"nightly pg_dump"| s3
     api -->|"sign-ups (from R2),<br/>AI cap (from R3)"| sns
-    ec2 -->|"logs"| cw
+    ec2 -->|"logs, disk use"| cw
     ec2 -->|"read secrets, separate<br/>for each container"| ssm
 
     classDef ours fill:#ffd54a,stroke:#8a6d00,color:#1a1a1a
