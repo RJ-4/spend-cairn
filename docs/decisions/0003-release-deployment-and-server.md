@@ -39,6 +39,8 @@ Putting the new version into the Compose file stays a pull request made by hand.
 
 ## Where the Terraform state is kept
 
+**No longer valid:** [decision 0005](0005-aws-console-instead-of-terraform.md) removed Terraform, so there is no state to keep.
+
 **Problem:** Terraform records what it created in a state file. Without it, Terraform no longer knows which resources are its own. The file can contain secrets, and the repositories are public.
 
 **Options:** a file on the owner's PC, or an S3 bucket.

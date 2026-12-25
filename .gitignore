@@ -10,16 +10,6 @@
 *.pem
 *.key
 
-# Terraform (keep .terraform.lock.hcl in Git)
-.terraform/
-*.tfstate
-*.tfstate.*
-*.tfplan
-*.tfvars
-!example.tfvars
-crash.log
-crash.*.log
-
 # Database backups
 *.dump
 *.sql.gz

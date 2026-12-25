@@ -10,7 +10,7 @@ flowchart TB
     subgraph gh["GitHub Actions: checks run on every push, and the owner merges to main"]
         android["<b>spend-cairn-android</b><br/>secret check, build, tests,<br/>Semgrep, Trivy"]
         services["<b>spend-cairn-api, spend-cairn-ai</b><br/>secret check, build, tests,<br/>Semgrep, Trivy, ARM image<br/>(built, but not stored)"]
-        shared["<b>spend-cairn</b><br/>secret check, Trivy on<br/>Terraform and Compose files"]
+        shared["<b>spend-cairn</b><br/>secret check"]
         release["<b>Release button</b>, in each of the two<br/>repeats the checks on main,<br/>sets the next version number,<br/>stores the image, tags the commit"]
         deploy["<b>Deploy button</b>, in spend-cairn<br/>uses the Compose file on main,<br/>or an earlier commit to roll back"]
     end
@@ -19,9 +19,8 @@ flowchart TB
     own["<b>Owner's phone</b><br/>test over the previous version"]
     family["<b>Phones of family and friends</b><br/>each update installed by hand<br/>(from R2)"]
 
-    subgraph aws["AWS, Mumbai: created with Terraform, except the state bucket"]
+    subgraph aws["AWS, Mumbai: created by hand in the console"]
         ecr[("<b>ECR</b><br/>server images")]
-        state[("<b>S3</b><br/>Terraform state")]
         ec2["<b>EC2 server</b><br/>1. pull the images named in Compose<br/>2. run database migrations<br/>3. restart the containers"]
     end
 
@@ -36,7 +35,6 @@ flowchart TB
     release -.->|"new version goes into the<br/>Compose file (pull request)"| shared
     shared -.->|"owner presses<br/>Deploy"| deploy
     deploy -->|"Systems Manager<br/>Run Command"| ec2
-    shared -.->|"Terraform, after the owner<br/>has read the plan"| state
     ecr -->|"images"| ec2
 
     classDef pc fill:#ffd54a,stroke:#8a6d00,color:#1a1a1a
@@ -47,7 +45,7 @@ flowchart TB
     class gh,aws group
     class code,apk pc
     class own,family person
-    class ecr,ec2,state cloud
+    class ecr,ec2 cloud
     class android,services,shared,release,deploy ext
 ```
 
@@ -55,7 +53,7 @@ flowchart TB
 
 - **A failed check stops the change.** Critical or high findings from Semgrep or Trivy count as failures.
 - **Release and Deploy** run only when the owner starts them. Pressing Deploy is the approval.
-- **Terraform** changes are applied only after the owner has read the plan and its cost. Terraform's state is in a private S3 bucket that is created by hand, because it must exist first.
+- **AWS resources** are created by the owner in the console, from a written guide. A read-only script then checks the important settings ([decision 0005](../decisions/0005-aws-console-instead-of-terraform.md)).
 - **Rollback:** run Deploy with an earlier commit. This restores the image versions and settings, but not the database. Each migration must therefore also work with the previous version of the backend.
 - **Workflow logs are public.** They must not contain secrets or the server's address.
 - **There is no test server.** Development and tests run on the PC and in the pipelines.

@@ -46,7 +46,7 @@ It is the same PostgreSQL either way, so moving to RDS later means copying the d
 
 **AI:** about ₹115 per month, based on 1,500 categorizations and 600 chat messages. My token counts are estimates and will be measured. If 10 users reached their daily limits every day, AI alone would cost about ₹2,700, so the monthly cap (LIM-4) matters.
 
-**Shutting down:** download a final backup to your PC, then delete the AWS resources with Terraform. Delete the bucket with the Terraform state last, by hand. Nothing is committed.
+**Shutting down:** download a final backup to your PC, then delete the AWS resources by hand with the checklist in the setup guide. Everything we create has the tag `spend-cairn`, because a forgotten disk or address keeps costing money. Nothing is committed.
 
 ### 1.2 Memory
 
@@ -120,7 +120,7 @@ A short overview is below. Larger diagrams are in [architecture/](architecture/)
 | AI service | Python 3.13, FastAPI, LangGraph, `langchain-anthropic` |
 | AI model | `claude-haiku-5-5` at low effort, set by configuration |
 | Database | PostgreSQL 19, the same major version on your PC, in the pipeline and on the server |
-| Hosting | Docker Compose on EC2 (ARM) with Ubuntu 26.04 LTS, Terraform for AWS resources |
+| Hosting | Docker Compose on EC2 (ARM) with Ubuntu 26.04 LTS. AWS resources are created by hand in the console. |
 | Tests | JUnit, pytest, Compose UI tests, k6 |
 
 Pin exact versions when each part is set up.
@@ -132,7 +132,7 @@ There are four public GitHub repositories. `spend-cairn` holds everything shared
 ```
 spend-cairn/               shared repository
   docs/                    intent, spec, design, plan, decisions, architecture diagrams
-  infra/                   Terraform, Compose files, Caddy configuration
+  infra/                   Server scripts, Compose files, Caddy configuration
   .gitignore               ignores the three folders below
   spend-cairn-api/         own repository: Spring Boot backend
   spend-cairn-android/     own repository: Kotlin app
@@ -142,7 +142,7 @@ spend-cairn/               shared repository
 
 **Where documents go:** anything that describes what the app does, or affects more than one repository, goes in `spend-cairn/docs/`. Each of the other repositories has a README with its purpose, how to run and test it, and a link to the shared documents. Notes that matter only to that code also stay there. The API reference is generated from the code in `spend-cairn-api`. Each repository also has an `AGENTS.md` with the rules for coding agents, which is updated together with the code.
 
-**Because the repositories are public,** they must never contain passwords, keys, the app's signing key, Terraform state, database backups, or real names, email addresses or expenses. Only the code and documents are public. The app itself is still shared only with family and friends.
+**Because the repositories are public,** they must never contain passwords, keys, the app's signing key, the server's address, database backups, or real names, email addresses or expenses. Only the code and documents are public. The app itself is still shared only with family and friends.
 
 Backend modules: `auth`, `user`, `expense`, `reporting`, `ai` (redaction, limits, categorization), `chat`, `admin`, `common`. Spring Modulith tests check that modules use each other only through their public interfaces.
 
@@ -163,6 +163,8 @@ Backend modules: `auth`, `user`, `expense`, `reporting`, `ai` (redaction, limits
 | PostgreSQL 19 for Windows | Installed | Running and testing the backend locally |
 | Gradle | Not needed | The project includes a script that downloads it |
 | Node | Not needed | There is no website |
+| AWS CLI, Terraform | Not needed | AWS is set up in the console. Commands run in CloudShell, its terminal in the browser. |
+| k6 | From step 1.6 | Load tests against the server |
 | **Docker** | **Not needed** | Used only on the server. GitHub builds the server images. |
 
 You run the backend and AI service directly from the IDE or terminal, so you can put breakpoints in them. On the server, Docker gives each part a fixed memory limit and makes a rollback simple.
@@ -532,7 +534,7 @@ In `spend-cairn-api`, `spend-cairn-android` and `spend-cairn-ai`, each for its o
 2. Scan: Semgrep (code), Trivy (dependencies and images). Critical or high findings stop the build. For Semgrep, `ERROR` counts as high. Trivy checks the libraries that the programs and their tests run with, not those of the build tools.
 3. For the backend and AI service only: build the server image and scan it. It is not stored.
 
-In `spend-cairn`: scan the infrastructure files with Trivy.
+In `spend-cairn` there is only the secret check. The AWS settings are not in files that Trivy could scan, and its standard checks do not cover Compose files. A script checks the AWS settings instead (see "AWS resources" below).
 
 **Release and deployment**
 
@@ -554,7 +556,7 @@ The reasons are in [decision 0003](decisions/0003-release-deployment-and-server.
 | Topic | Approach |
 |---|---|
 | Server system | Ubuntu 26.04 LTS. It installs its own security updates automatically by default. Docker and Docker Compose come from Docker's packages. |
-| Terraform state | A private, encrypted S3 bucket that keeps older versions. The state can contain secrets, so it is never in Git. The bucket must exist before Terraform first runs, so it is created by hand. |
+| AWS resources | Created by hand in the console, from a guide in `docs/` that gives every setting and its reason. The same guide is used for a rebuild. After every change, the owner runs a read-only script in CloudShell that checks the important settings, such as open ports, encryption and public access. The reasons are in [decision 0005](decisions/0005-aws-console-instead-of-terraform.md). |
 | HTTPS | Caddy gets a free Let's Encrypt certificate for the reserved IP address and renews it. Apps do not name the server when connecting to a bare IP address, so Caddy's `default_sni` must be set to that address. A daily check sends an alert if fewer than 2 days remain. |
 | Backups | Every night, a script on the server runs `pg_dump` and copies the file to a private, encrypted S3 bucket. Files are deleted after 7 days, so a missing backup sends an alert the same day. |
 | Restore test | In R1, restore into a second database on the server and compare row counts and totals. Write down the steps for a full rebuild. |
