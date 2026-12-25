@@ -46,7 +46,7 @@ It is the same PostgreSQL either way, so moving to RDS later means copying the d
 
 **AI:** about ₹115 per month, based on 1,500 categorizations and 600 chat messages. My token counts are estimates and will be measured. If 10 users reached their daily limits every day, AI alone would cost about ₹2,700, so the monthly cap (LIM-4) matters.
 
-**Shutting down:** download a final backup to your PC, then delete the AWS resources with Terraform. Nothing is committed.
+**Shutting down:** download a final backup to your PC, then delete the AWS resources with Terraform. Delete the bucket with the Terraform state last, by hand. Nothing is committed.
 
 ### 1.2 Memory
 
@@ -120,7 +120,7 @@ A short overview is below. Larger diagrams are in [architecture/](architecture/)
 | AI service | Python 3.13, FastAPI, LangGraph, `langchain-anthropic` |
 | AI model | `claude-haiku-5-5` at low effort, set by configuration |
 | Database | PostgreSQL 19, the same major version on your PC, in the pipeline and on the server |
-| Hosting | Docker Compose on EC2 (ARM), Terraform for AWS resources |
+| Hosting | Docker Compose on EC2 (ARM) with Ubuntu 26.04 LTS, Terraform for AWS resources |
 | Tests | JUnit, pytest, Compose UI tests, k6 |
 
 Pin exact versions when each part is set up.
@@ -509,7 +509,7 @@ Text in expenses could try to give the AI instructions. The protection does not 
 | Fake IP address to avoid limits | Only Caddy's forwarded address is trusted |
 | Leaked secrets | AWS Parameter Store (encrypted). Each container gets only its own secrets. |
 | Data in logs | Logs use an approved list of fields. Request bodies are never logged, and Caddy leaves out IP addresses and query strings. A test looks for planted values. |
-| Server access | No SSH. AWS Session Manager with multi-factor login. |
+| Server access | No SSH. The owner uses AWS Session Manager with multi-factor login. The Deploy workflow uses Systems Manager Run Command (section 11). |
 
 **Network**
 - Only port 443 is open.
@@ -530,23 +530,38 @@ In all four repositories, Gitleaks checks the full history for secrets. This run
 In `spend-cairn-api`, `spend-cairn-android` and `spend-cairn-ai`, each for its own code:
 1. Build, run all tests and publish a test report.
 2. Scan: Semgrep (code), Trivy (dependencies and images). Critical or high findings stop the build.
-3. For the backend and AI service only: build the server image and store it in Amazon's registry (ECR), using short-lived AWS access instead of stored keys.
+3. For the backend and AI service only: build the server image and scan it. It is not stored.
 
-In `spend-cairn`, which deploys both server images:
-1. Scan the infrastructure files with Trivy.
-2. **After you approve,** the server pulls the image versions named in the Compose file, runs database migrations and restarts. Expect a short interruption.
+In `spend-cairn`: scan the infrastructure files with Trivy.
 
-The Compose file names exact image versions, so it records which backend and AI service run together. Rolling back means deploying the previous image. Each migration must therefore also work with the previous version of the backend.
+**Release and deployment**
+
+Both are workflows that you start with GitHub's "Run workflow" button. Only people with write access to the repository can use it.
+
+1. **Release,** in `spend-cairn-api` and `spend-cairn-ai`: the workflow takes the code from `main`, repeats the checks above, works out the next version number, stores the image in Amazon's registry (ECR) and tags the commit. Its summary shows the new version. If a check fails, nothing is stored and no number is used.
+   - **Version number:** one higher than the latest Git tag, starting at `0.1.0`. After `1.2.3`, a patch (the default) gives `1.2.4`, a minor change `1.3.0` and a major change `2.0.0`. You choose the kind from a list. The backend and the AI service are numbered separately.
+   - A version is used only once, so it always means the same image.
+2. **Choose the versions:** a pull request in `spend-cairn` puts the new version into the Compose file.
+3. **Deploy,** in `spend-cairn`: the server pulls the image versions named in the Compose file on `main`, runs database migrations and restarts. Expect a short interruption. Pressing the button is your approval, so there is no second approval step.
+
+The Compose file names exact image versions, so Git records which backend, AI service and settings ran together. **To roll back,** run Deploy with an earlier commit from `main`, which restores all three. The database is not rolled back. Each migration must therefore also work with the previous version of the backend.
+
+- **AWS access:** both workflows use short-lived AWS access instead of stored keys, and only from `main`. Release can only store images. Deploy can only start the deployment on our server, through Systems Manager Run Command, because there is no SSH.
+- **Public logs:** anyone can read the workflow logs. They must not contain secrets, the server's address or output from the containers.
+
+The reasons are in [decision 0003](decisions/0003-release-deployment-and-server.md).
 
 | Topic | Approach |
 |---|---|
+| Server system | Ubuntu 26.04 LTS. It installs its own security updates automatically by default. Docker and Docker Compose come from Docker's packages. |
+| Terraform state | A private, encrypted S3 bucket that keeps older versions. The state can contain secrets, so it is never in Git. The bucket must exist before Terraform first runs, so it is created by hand. |
 | HTTPS | Caddy gets a free Let's Encrypt certificate for the reserved IP address and renews it. Apps do not name the server when connecting to a bare IP address, so Caddy's `default_sni` must be set to that address. A daily check sends an alert if fewer than 2 days remain. |
 | Backups | Every night, a script on the server runs `pg_dump` and copies the file to a private, encrypted S3 bucket. Files are deleted after 7 days, so a missing backup sends an alert the same day. |
 | Restore test | In R1, restore into a second database on the server and compare row counts and totals. Write down the steps for a full rebuild. |
 | Logs | Sent to CloudWatch by Docker, kept 30 days |
-| Alerts and sign-up emails | Amazon SNS, which emails the admin and needs no domain. Alerts cover server failure, low disk space, repeated errors, and the AI cap at 80% and 100%. |
+| Alerts and sign-up emails | Amazon SNS, which emails the admin and needs no domain. Alerts cover server failure, low disk space, repeated errors, and the AI cap at 80% and 100%. CloudWatch alarms send the first three, because a server that is down cannot report it. EC2 does not report disk use by itself, so the server must send it, with the CloudWatch agent or a small script. Choose in step 5.3, when the memory use is known. |
 | Budget | AWS budget alerts at 50%, 80% and 100% of ₹3,500 minus the AI costs, which are billed separately |
-| Updates | Server security updates install automatically. Dependency updates are proposed weekly. PostgreSQL updates are done by hand after a backup. |
+| Updates | Ubuntu's security updates install automatically. Docker is not part of them and is updated by hand. Dependency updates are proposed weekly. PostgreSQL updates are done by hand after a backup. |
 
 There is no permanent test server. Development and tests run on your PC and in the pipeline.
 
@@ -607,7 +622,8 @@ Checked on 23 December 2026.
 - [Anthropic data retention](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data)
 - LangSmith: [pricing](https://www.langchain.com/pricing), [billing limits](https://docs.langchain.com/langsmith/billing), [hiding data](https://docs.langchain.com/langsmith/mask-inputs-outputs)
 - [Spring Boot support dates](https://endoflife.date/spring-boot)
+- Release and server, checked on 24 December 2026: [GitHub's "Run workflow" button](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow), [Ubuntu automatic updates](https://ubuntu.com/server/docs/how-to/software/automatic-updates/), [Docker on Ubuntu](https://docs.docker.com/engine/install/ubuntu/), [AWS agent on server images](https://docs.aws.amazon.com/systems-manager/latest/userguide/ami-preinstalled-agent.html), [Amazon Linux updates](https://docs.aws.amazon.com/linux/al2023/ug/deterministic-upgrades-usage.html)
 
 **Flyway and PostgreSQL 19:** tested in step 0.1 on 24 December 2026. Flyway 12.11.0, the version Spring Boot 4.2.1 manages, runs migrations on PostgreSQL 19.0. On every start it warns that it has been verified only up to version 18. Newer Flyway releases say the same, so we keep the managed version. A test in `spend-cairn-api` runs the migrations on PostgreSQL 19.
 
-**Not confirmed:** when Google's registration rule reaches India, and which Caddy release first fully supports IP certificates. We test the Caddy point early in R1.
+**Not confirmed:** when Google's registration rule reaches India, which Caddy release first fully supports IP certificates, and whether AWS's agent is preinstalled on Ubuntu 26.04. We test the last two early in R1.

@@ -9,6 +9,7 @@
 - Next: the owner reviews and merges those. Then tick the three steps with links, in a small pull request, and start 0.4, which now includes the coverage check.
 - The proof for 0.3 still needs the light and dark screenshots added to the `android` pull request.
 - The owner still has to confirm the temporary screen's wording ("Server not reachable" and "Check again").
+- Steps 1.1, 1.2 and 1.4 now follow [decision 0003](decisions/0003-release-deployment-and-server.md): Release and Deploy buttons, Ubuntu, and the Terraform state in S3.
 
 This is the order in which the app is built, and the proof each step needs. [spec.md](spec.md) says what the app must do, and [technical-design.md](technical-design.md) says how. IDs such as MON-5 are requirements in the specification.
 
@@ -101,17 +102,17 @@ The repositories are public, so all proof uses made-up data and contains no secr
 ### Phase 1. Server
 
 - [ ] **1.1 AWS resources** (`shared`) SEC-5
-  - Build: Terraform for the server, encrypted disk, reserved address, image storage, secrets store and budget alerts. No SSH.
-  - Proof: Trivy finds no critical or high issue. The owner reads the Terraform plan and its cost before it is applied.
+  - Build: a private S3 bucket for the Terraform state, created by hand. Then Terraform for the server with Ubuntu 26.04 LTS, encrypted disk, reserved address, image storage, secrets store and budget alerts. No SSH.
+  - Proof: Trivy finds no critical or high issue. The owner reads the Terraform plan and its cost before it is applied. The owner opens the server with Session Manager, which shows that AWS's agent runs on Ubuntu 26.04.
 - [ ] **1.2 Server images** (`api`, `ai`)
-  - Build: ARM images, scanned and stored by CI with short-lived AWS access.
-  - Proof: both images start on the server. No AWS key is stored in GitHub.
+  - Build: ARM images, built and scanned on every push. A Release button works out the next version number and stores one in ECR under it, with short-lived AWS access.
+  - Proof: a push stores no image. The owner presses Release in both repositories, and both images start on the server. A second release gets the next number by itself, and a release with a failing test stores nothing and uses no number. No AWS key is stored in GitHub.
 - [ ] **1.3 Containers and HTTPS** (`shared`) SEC-4
   - Build: Compose file with memory limits, Caddy, a private network for PostgreSQL, and a daily certificate check that sends an alert.
   - Proof: a scan from outside finds only port 443. The AI container cannot reach PostgreSQL. The certificate has renewed by itself at least once, and a test alert arrived.
 - [ ] **1.4 Deployment and rollback** (`shared`) REL-2
-  - Build: a deployment that waits for the owner's approval.
-  - Proof: deploy a new version, roll back to the previous one, and record how long each interruption lasted.
+  - Build: a Deploy button that deploys the Compose file on `main`, or an earlier commit to roll back.
+  - Proof: the owner deploys a new version, rolls back to the previous commit, and records how long each interruption lasted. The public workflow logs show no secret or server address.
 - [ ] **1.5 App to server** (`android`)
   - Build: the real version uses the server's address over HTTPS only.
   - Proof: it connects from a real phone on mobile data. A test shows that plain HTTP is refused.
