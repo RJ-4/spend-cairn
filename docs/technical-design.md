@@ -528,8 +528,8 @@ Each repository has its own `.github/workflows/ci.yml`, which runs on every push
 In all four repositories, Gitleaks checks the full history for secrets. This runs after the push, when a secret would already be public, so it is only a safety net. A Git hook on your PC runs Gitleaks before each commit, and GitHub blocks pushes that contain secrets it recognises. A secret that still gets through must be replaced, not just deleted.
 
 In `spend-cairn-api`, `spend-cairn-android` and `spend-cairn-ai`, each for its own code:
-1. Build, run all tests and publish a test report.
-2. Scan: Semgrep (code), Trivy (dependencies and images). Critical or high findings stop the build. For Semgrep, `ERROR` counts as high.
+1. Build, run all tests and publish a test report. The Android UI tests run on an emulator that Gradle creates.
+2. Scan: Semgrep (code), Trivy (dependencies and images). Critical or high findings stop the build. For Semgrep, `ERROR` counts as high. Trivy checks the libraries that the programs and their tests run with, not those of the build tools.
 3. For the backend and AI service only: build the server image and scan it. It is not stored.
 
 In `spend-cairn`: scan the infrastructure files with Trivy.
@@ -561,7 +561,7 @@ The reasons are in [decision 0003](decisions/0003-release-deployment-and-server.
 | Logs | Sent to CloudWatch by Docker, kept 30 days |
 | Alerts and sign-up emails | Amazon SNS, which emails the admin and needs no domain. Alerts cover server failure, low disk space, repeated errors, and the AI cap at 80% and 100%. CloudWatch alarms send the first three, because a server that is down cannot report it. EC2 does not report disk use by itself, so the server must send it, with the CloudWatch agent or a small script. Choose in step 5.3, when the memory use is known. |
 | Budget | AWS budget alerts at 50%, 80% and 100% of ₹3,500 minus the AI costs, which are billed separately |
-| Updates | Ubuntu's security updates install automatically. Docker is not part of them and is updated by hand. Dependency updates are proposed weekly. PostgreSQL updates are done by hand after a backup. |
+| Updates | Ubuntu's security updates install automatically. Docker is not part of them and is updated by hand. Dependency updates are made by hand. PostgreSQL updates are done by hand after a backup. |
 
 There is no permanent test server. Development and tests run on your PC and in the pipeline.
 

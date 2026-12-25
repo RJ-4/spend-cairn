@@ -2,14 +2,8 @@
 
 *Last updated: 25 December 2026.*
 
-**Current position:** steps 0.1, 0.2 and 0.3 are done. Step 0.4, the pipelines, has started.
+**Current position:** step 0.4 is done, and with it all steps of Phase 0. Next is the Phase 0 check: the owner starts all three programs from the README instructions alone.
 
-- Tests, test report and the 80% check for `ai` are in [ai#4](https://github.com/RJ-4/spend-cairn-ai/pull/4).
-- Semgrep and Trivy for `ai` are in [ai#5](https://github.com/RJ-4/spend-cairn-ai/pull/5).
-- Next: weekly dependency updates for `ai`, then the whole of 0.4 for `api` and `android`.
-- 0.4 is ticked only after all three repositories are done and each kind of failure has turned CI red on a throwaway branch.
-- After 0.4 comes the Phase 0 check: the owner starts all three programs from the README instructions alone.
-- Watch in CI: one backend test failed once in 14 local runs. Its name was lost. The database-down health test, with its 5-second limit, is the likeliest.
 - Steps 1.1, 1.2 and 1.4 now follow [decision 0003](decisions/0003-release-deployment-and-server.md): Release and Deploy buttons, Ubuntu, and the Terraform state in S3.
 
 This is the order in which the app is built, and the proof each step needs. [spec.md](spec.md) says what the app must do, and [technical-design.md](technical-design.md) says how. IDs such as MON-5 are requirements in the specification.
@@ -95,8 +89,8 @@ The repositories are public, so all proof uses made-up data and contains no secr
 - [x] **0.3 App skeleton** (`android`): [android#2](https://github.com/RJ-4/spend-cairn-android/pull/2), [shared#5](https://github.com/RJ-4/spend-cairn/pull/5)
   - Build: the Taxi theme and fonts, and one temporary screen showing whether the server can be reached. A test version and a real version.
   - Proof: both versions build, screenshots in light and dark, and the screen reacts when the backend is stopped.
-- [ ] **0.4 Pipelines** (`api`, `android`, `ai`) SEC-7
-  - Build: build, test, test report, 80% coverage check, Semgrep and Trivy on every push. Weekly proposals for dependency updates.
+- [x] **0.4 Pipelines** (`api`, `android`, `ai`) SEC-7: [ai#4](https://github.com/RJ-4/spend-cairn-ai/pull/4), [ai#5](https://github.com/RJ-4/spend-cairn-ai/pull/5), [api#5](https://github.com/RJ-4/spend-cairn-api/pull/5), [android#4](https://github.com/RJ-4/spend-cairn-android/pull/4)
+  - Build: build, test, test report, 80% coverage check, Semgrep and Trivy on every push ([decision 0004](decisions/0004-what-the-pipelines-check.md)).
   - Proof: on a throwaway branch, a failing test, coverage below 80% and a dependency with a known critical issue each turn CI red. `main` is green.
 
 **Phase check:** the owner starts all three programs from the README instructions alone.
