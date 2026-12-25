@@ -2,10 +2,11 @@
 
 *Last updated: 25 December 2026.*
 
-**Current position:** steps 0.1, 0.2 and 0.3 are built, reviewed and in pull requests. They are not ticked until those are merged and the proof is shown.
+**Current position:** steps 0.1, 0.2 and 0.3 are built and merged. They are not ticked until their proof is shown.
 
-- Pull requests: [api](https://github.com/RJ-4/spend-cairn-api/pull/2), [ai](https://github.com/RJ-4/spend-cairn-ai/pull/2), [android](https://github.com/RJ-4/spend-cairn-android/pull/2), and the one in `shared` that adds this note.
-- Next: the owner reviews and merges them. Then tick the three steps with links, in a small pull request, and start 0.4.
+- Merged pull requests: [api](https://github.com/RJ-4/spend-cairn-api/pull/2), [ai](https://github.com/RJ-4/spend-cairn-ai/pull/2), [android](https://github.com/RJ-4/spend-cairn-android/pull/2), and [shared](https://github.com/RJ-4/spend-cairn/pull/5).
+- In review: rules for code structure, design patterns and 80% coverage, on the branch `docs/code-structure-rules` in all four repositories.
+- Next: the owner reviews and merges those. Then tick the three steps with links, in a small pull request, and start 0.4, which now includes the coverage check.
 - The proof for 0.3 still needs the light and dark screenshots added to the `android` pull request.
 - The owner still has to confirm the temporary screen's wording ("Server not reachable" and "Check again").
 
@@ -92,8 +93,8 @@ The repositories are public, so all proof uses made-up data and contains no secr
   - Build: the Taxi theme and fonts, and one temporary screen showing whether the server can be reached. A test version and a real version.
   - Proof: both versions build, screenshots in light and dark, and the screen reacts when the backend is stopped.
 - [ ] **0.4 Pipelines** (`api`, `android`, `ai`) SEC-7
-  - Build: build, test, test report, Semgrep and Trivy on every push. Weekly proposals for dependency updates.
-  - Proof: on a throwaway branch, a failing test and a dependency with a known critical issue each turn CI red. `main` is green.
+  - Build: build, test, test report, 80% coverage check, Semgrep and Trivy on every push. Weekly proposals for dependency updates.
+  - Proof: on a throwaway branch, a failing test, coverage below 80% and a dependency with a known critical issue each turn CI red. `main` is green.
 
 **Phase check:** the owner starts all three programs from the README instructions alone.
 

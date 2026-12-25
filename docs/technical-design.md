@@ -146,6 +146,14 @@ spend-cairn/               shared repository
 
 Backend modules: `auth`, `user`, `expense`, `reporting`, `ai` (redaction, limits, categorization), `chat`, `admin`, `common`. Spring Modulith tests check that modules use each other only through their public interfaces.
 
+**Layers:** each layer calls only the one below it.
+
+| Repository | Layers |
+|---|---|
+| `spend-cairn-api` | Controller, service, repository, inside each module |
+| `spend-cairn-android` | Compose screen, ViewModel, repository, Retrofit API |
+| `spend-cairn-ai` | Route, service or LangGraph graph, client for Claude or the backend |
+
 ### 2.4 What you need on your PC
 
 | Tool | Status | Used for |
@@ -560,6 +568,8 @@ There is no permanent test server. Development and tests run on your PC and in t
 | Chat | Scripted conversations covering spec section 4.8, including manipulation attempts. The key check is that the database never changes without Confirm. |
 | App | Unit tests for ViewModels and amounts, UI tests for adding, editing and filtering, and a check on a real phone before each release |
 | Load and memory | k6 with the PERF-1 load, on the real server before others use it |
+
+**Coverage:** unit tests cover at least 80% of lines in each repository, and the pipeline fails below that. Backend tests that use the real PostgreSQL count. Composables do not, because UI tests check them. The reasons are in [decision 0002](decisions/0002-code-structure-and-coverage.md).
 
 Locally, tests use a separate database in your PostgreSQL installation. In the pipeline, GitHub starts a temporary PostgreSQL.
 
