@@ -529,7 +529,7 @@ In all four repositories, Gitleaks checks the full history for secrets. This run
 
 In `spend-cairn-api`, `spend-cairn-android` and `spend-cairn-ai`, each for its own code:
 1. Build, run all tests and publish a test report.
-2. Scan: Semgrep (code), Trivy (dependencies and images). Critical or high findings stop the build.
+2. Scan: Semgrep (code), Trivy (dependencies and images). Critical or high findings stop the build. For Semgrep, `ERROR` counts as high.
 3. For the backend and AI service only: build the server image and scan it. It is not stored.
 
 In `spend-cairn`: scan the infrastructure files with Trivy.

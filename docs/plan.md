@@ -5,7 +5,8 @@
 **Current position:** steps 0.1, 0.2 and 0.3 are done. Step 0.4, the pipelines, has started.
 
 - Tests, test report and the 80% check for `ai` are in [ai#4](https://github.com/RJ-4/spend-cairn-ai/pull/4).
-- Next: Semgrep and Trivy for `ai`, then weekly dependency updates, then the same for `api` and `android`.
+- Semgrep and Trivy for `ai` are in [ai#5](https://github.com/RJ-4/spend-cairn-ai/pull/5).
+- Next: weekly dependency updates for `ai`, then the whole of 0.4 for `api` and `android`.
 - 0.4 is ticked only after all three repositories are done and each kind of failure has turned CI red on a throwaway branch.
 - After 0.4 comes the Phase 0 check: the owner starts all three programs from the README instructions alone.
 - Watch in CI: one backend test failed once in 14 local runs. Its name was lost. The database-down health test, with its 5-second limit, is the likeliest.
