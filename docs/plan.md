@@ -2,9 +2,10 @@
 
 *Last updated: 25 December 2026.*
 
-**Current position:** step 0.4 is done, and with it all steps of Phase 0. Next is the Phase 0 check: the owner starts all three programs from the README instructions alone.
+**Current position:** Phase 0 is complete, and the owner has done its phase check. Next is step 1.1, which has not started. It begins with the setup guide for AWS.
 
-- Steps 1.1, 1.2 and 1.4 now follow [decision 0003](decisions/0003-release-deployment-and-server.md): Release and Deploy buttons, Ubuntu, and the Terraform state in S3.
+- AWS is set up by hand in the console, without Terraform ([decision 0005](decisions/0005-aws-console-instead-of-terraform.md)). Phase 1 lists what the owner and the agent each do.
+- Releases and deployments follow [decision 0003](decisions/0003-release-deployment-and-server.md).
 
 This is the order in which the app is built, and the proof each step needs. [spec.md](spec.md) says what the app must do, and [technical-design.md](technical-design.md) says how. IDs such as MON-5 are requirements in the specification.
 
@@ -16,6 +17,7 @@ There is one plan for all four repositories, because most phases touch more than
 
 - Work from top to bottom. A step can take several pull requests, each with one idea.
 - **Update "Current position" whenever work stops,** also before anything is merged: what is done, on which branches, and what comes next. A new session starts from it, and first checks it against the merged and open pull requests, because the owner may merge after a session has stopped.
+- **Use a new conversation for each step,** so that each one stays short. "Continue with step 1.1" is enough to start it. Before it ends, everything the next one needs must be in the repositories. Private details, such as the server address, stay on the owner's PC or in AWS.
 - **Update this plan in the same round of pull requests as the work,** written as it should read after merging: ticks, links and "Current position". For work in another repository, open a companion pull request in `shared`. The owner merges it last. If review changes the work, change it too.
 - **Tick a step** only when its proof was shown. Add links to its pull requests after the step. Merging the plan's pull request confirms the step is done.
 - **A phase ends** when all its steps are ticked, the owner has done the phase check, and the owner approves. The next phase starts after that.
@@ -66,7 +68,7 @@ The repositories are public, so all proof uses made-up data and contains no secr
 
 | Before | What |
 |---|---|
-| Phase 1 | An AWS account with multi-factor login |
+| Phase 1 | An AWS account with multi-factor login (done) |
 | Phase 2 | A Google Cloud project |
 | Step 2.3 | Session length: 7 or 30 days (spec Q1). 7 is used until this is decided. |
 | Step 5.6 | Two safe places outside the repositories for the app's signing key |
@@ -93,27 +95,42 @@ The repositories are public, so all proof uses made-up data and contains no secr
   - Build: build, test, test report, 80% coverage check, Semgrep and Trivy on every push ([decision 0004](decisions/0004-what-the-pipelines-check.md)).
   - Proof: on a throwaway branch, a failing test, coverage below 80% and a dependency with a known critical issue each turn CI red. `main` is green.
 
-**Phase check:** the owner starts all three programs from the README instructions alone.
+**Phase check:** the owner starts all three programs from the README instructions alone. Done on 25 December 2026.
 
 ### Phase 1. Server
 
+**AWS is set up by hand in the console** ([decision 0005](decisions/0005-aws-console-instead-of-terraform.md)). The agent has no access to the AWS account. It writes the guides, scripts and commands. The owner runs them and reports what they show, without secrets, account numbers or the server address. "Agent" and "Owner" below list only what comes on top of the usual pull request, in order.
+
 - [ ] **1.1 AWS resources** (`shared`) SEC-5
-  - Build: a private S3 bucket for the Terraform state, created by hand. Then Terraform for the server with Ubuntu 26.04 LTS, encrypted disk, reserved address, image storage, secrets store and budget alerts. No SSH.
-  - Proof: Trivy finds no critical or high issue. The owner reads the Terraform plan and its cost before it is applied. The owner opens the server with Session Manager, which shows that AWS's agent runs on Ubuntu 26.04.
+  - Build: the server with Ubuntu 26.04 LTS, encrypted disk, reserved address, image storage, secrets store and budget alerts. No SSH.
+  - Owner: check that the daily login is a separate admin user, not the root user, and whether the account is on AWS's Free or Paid plan. A Free plan ends after 6 months, or earlier when its credits run out.
+  - Agent: write the setup guide `docs/aws-setup.md` with every setting and its reason, a deletion checklist, the server's start script (Docker, swap, and AWS's agent if it is missing) and a read-only check script.
+  - Owner: follow the guide in Mumbai and tag everything `spend-cairn`. Budget alerts come first, then image storage, the server's role, the firewall, the server and its address. The cost, about ₹1,500 a month, starts with the server.
+  - Proof: the check script, run in CloudShell, finds only port 443 open, no SSH key, an encrypted disk, private image storage and the budget alerts. The owner opens the server with Session Manager, which shows that AWS's agent runs on Ubuntu 26.04.
 - [ ] **1.2 Server images** (`api`, `ai`)
   - Build: ARM images, built and scanned on every push. A Release button works out the next version number and stores one in ECR under it, with short-lived AWS access.
+  - Agent: write the Dockerfiles and the Release workflows, and add the AWS part to the setup guide.
+  - Owner: let GitHub sign in to AWS without a stored key, with a role that can only store images. Save the role's ID as a GitHub secret. After merging, press Release, then start both images on the server with the agent's commands. The backend needs a database to start, so they include a temporary PostgreSQL container.
   - Proof: a push stores no image. The owner presses Release in both repositories, and both images start on the server. A second release gets the next number by itself, and a release with a failing test stores nothing and uses no number. No AWS key is stored in GitHub.
 - [ ] **1.3 Containers and HTTPS** (`shared`) SEC-4
   - Build: Compose file with memory limits, Caddy, a private network for PostgreSQL, and a daily certificate check that sends an alert.
+  - Owner: create the database passwords in Parameter Store with a CloudShell command that does not show them, and the alert topic (SNS). Confirm its email, then start the containers with the agent's commands.
+  - Agent: scan the server's ports from the PC.
+  - Waiting: a certificate lasts about 6 days. Steps 1.4 to 1.6 continue until it has renewed, and this step is ticked afterwards. If Caddy cannot get a certificate for a bare IP address, stop and choose a domain name (concern T6 in the design).
   - Proof: a scan from outside finds only port 443. The AI container cannot reach PostgreSQL. The certificate has renewed by itself at least once, and a test alert arrived.
 - [ ] **1.4 Deployment and rollback** (`shared`) REL-2
   - Build: a Deploy button that deploys the Compose file on `main`, or an earlier commit to roll back.
+  - Owner: create a second role for GitHub that can only start a deployment on our server, and save its details as GitHub secrets. After merging, press Deploy for a new version, then again with the previous commit.
+  - Agent: measure both interruptions and check the public logs.
   - Proof: the owner deploys a new version, rolls back to the previous commit, and records how long each interruption lasted. The public workflow logs show no secret or server address.
 - [ ] **1.5 App to server** (`android`)
-  - Build: the real version uses the server's address over HTTPS only.
+  - Build: the real version uses the server's address over HTTPS only. The address is set on the PC, not in Git. Until step 5.6 creates the signing key, this version is signed with the PC's debug key. It must be uninstalled once before the app from step 5.6 is installed.
+  - Owner: install it on the phone and turn Wi-Fi off.
   - Proof: it connects from a real phone on mobile data. A test shows that plain HTTP is refused.
 - [ ] **1.6 First memory test** (`shared`)
   - Build: a 30-minute k6 test.
+  - Agent: ask before downloading k6, then run the test from the PC.
+  - Owner: run the agent's commands on the server that show memory, swap and restarts.
   - Proof: no container was stopped or restarted, and swap use stayed flat. If it fails, move to 4 GB and record the decision. The full test with expenses follows in step 5.4.
 
 **Phase check:** the owner opens the app on their phone and sees that the server is reachable.
@@ -196,7 +213,7 @@ The repositories are public, so all proof uses made-up data and contains no secr
   - Build: a nightly encrypted backup to S3, deleted after 7 days, with an alert if one is missing.
   - Proof: a backup exists after a normal night. Disabling it on purpose sends the alert.
 - [ ] **5.2 Restore** (`shared`) REL-1
-  - Build: written steps for a restore and for a full rebuild.
+  - Build: written steps for a restore and for a full rebuild, which starts from the setup guide of step 1.1.
   - Proof: a backup is restored into a second database, and row counts and totals match.
 - [ ] **5.3 Logs and alerts** (`shared`)
   - Build: logs in CloudWatch for 30 days. Alerts for server failure, low disk space and repeated errors.
