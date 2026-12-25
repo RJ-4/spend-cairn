@@ -41,7 +41,10 @@ Build only what the specification or the owner asks for. Suggest extras instead 
 - **Logs** never contain personal data, expenses or chats (SEC-6).
 - **Money** is stored and calculated as whole paise, never as floating-point numbers.
 - **The backend decides.** It holds the rules and calculates every total. The app and the AI service do not.
+- **Structure:** group code by feature, then by layer. Each class or function has one responsibility. Each layer calls only the one below it: the entry point handles input and output, the service holds the rules, and the repository or client reaches data and other systems. Each repository's `AGENTS.md` names its layers.
+- **Design:** choose the simplest design that is easy to read and test. Use a pattern only when it solves a problem the code has now, and name that problem in the pull request. Do not add layers, interfaces or options for possible future needs.
 - **Tests** come with the code they check. Name the requirement ID in the test when there is one. Never weaken or skip a test to make it pass.
+- **Coverage:** unit tests cover at least 80% of lines in each repository, and CI must check it. Test behaviour, rules and failures. Do not write tests only to raise the number. List anything excluded in the build file, with the reason.
 - **Document every class and function** you write, tests included: its purpose, its parameters, what it returns, and which exceptions it throws, or that it throws none. Change the text when the code changes. Each repository's `AGENTS.md` gives the format.
 - **Writing:** use plain, short English in documents, comments and messages.
 
