@@ -38,6 +38,7 @@ Build only what the specification or the owner asks for. Suggest extras instead 
 ## Rules for every repository
 
 - **The repositories are public.** Never add passwords, keys, Terraform state, backups, or real names, email addresses or expenses. Use made-up test data.
+- **Local secret files** (`application-local.yml`, and `.env` files such as `.env.local`) hold real passwords and keys. Never open, print, copy or commit them. The `.example` files are safe.
 - **Logs** never contain personal data, expenses or chats (SEC-6).
 - **Money** is stored and calculated as whole paise, never as floating-point numbers.
 - **The backend decides.** It holds the rules and calculates every total. The app and the AI service do not.
