@@ -1,0 +1,257 @@
+"""Each rule passes for a correct account and fails when its one thing is wrong."""
+
+import pytest
+
+import rules
+import samples
+from fake_aws import FakeAws
+
+
+def problems(check, aws):
+    """Runs one check against the expected policy.
+
+    Args:
+        check: A check function from rules.
+        aws: The account.
+
+    Returns:
+        The problems.
+
+    Raises:
+        rules.Missing: The check cannot look at anything.
+    """
+    return check(aws, samples.policy())
+
+
+@pytest.mark.parametrize("name, check", rules.CHECKS)
+def test_account_set_up_as_the_guide_says_passes(name, check):
+    """A correct account has no problem in any check.
+
+    Args:
+        name: The check's name.
+        check: The check.
+
+    Returns:
+        None.
+
+    Raises:
+        AssertionError: The test fails.
+    """
+    assert problems(check, FakeAws()) == []
+
+
+def change(path, value):
+    """Makes a function that sets one value in a fake account.
+
+    Args:
+        path: The attribute's name, followed by keys and indexes.
+        value: The new value.
+
+    Returns:
+        A function that changes the account given to it.
+
+    Raises:
+        Nothing.
+    """
+
+    def apply(aws):
+        """Sets the value.
+
+        Args:
+            aws: The account to change.
+
+        Returns:
+            None.
+
+        Raises:
+            KeyError, IndexError: The path does not exist.
+        """
+        if len(path) == 1:
+            setattr(aws, path[0], value)
+            return
+        target = getattr(aws, path[0])
+        for key in path[1:-1]:
+            target = target[key]
+        target[path[-1]] = value
+
+    return apply
+
+
+SERVER = ("server_list", 0)
+RULE = ("groups", 0, "IpPermissions", 0)
+API = ("repositories", "spend-cairn-api")
+
+
+@pytest.mark.parametrize(
+    "check, path, value, expected",
+    [
+        (rules.check_server, (*SERVER, "State"), {"Name": "stopped"}, "not running"),
+        (rules.check_server, (*SERVER, "InstanceType"), "t4g.medium", "type is not"),
+        (rules.check_server, ("image_data", "OwnerId"), "999999999999", "image is not"),
+        (rules.check_server, ("image_data", "Name"), "ubuntu-noble-24.04", "image is not"),
+        (rules.check_server, (*SERVER, "KeyName"), "my-key", "SSH key"),
+        (rules.check_server, (*SERVER, "MetadataOptions", "HttpTokens"), "optional", "version 2"),
+        (rules.check_server, (*SERVER, "MetadataOptions", "HttpPutResponseHopLimit"), 2, "hop"),
+        (rules.check_server, (*SERVER, "IamInstanceProfile"), {}, "role"),
+        (rules.check_server, ("attributes", "disableApiTermination"), False, "protection"),
+        (
+            rules.check_server,
+            ("attributes", "instanceInitiatedShutdownBehavior"),
+            "terminate",
+            "shutting down",
+        ),
+        (rules.check_server, (*SERVER, "Monitoring"), {"State": "enabled"}, "monitoring"),
+        (rules.check_server, ("credits",), "unlimited", "credits"),
+        (rules.check_disk, ("volume_list", 0, "Encrypted"), False, "not encrypted"),
+        (rules.check_disk, ("volume_list", 0, "Size"), 8, "20 GiB"),
+        (rules.check_disk, ("volume_list", 0, "VolumeType"), "gp2", "gp3"),
+        (rules.check_disk, ("volume_list", 0, "Tags"), [], "tag"),
+        (
+            rules.check_disk,
+            (*SERVER, "BlockDeviceMappings", 0, "Ebs", "DeleteOnTermination"),
+            False,
+            "stays",
+        ),
+        (rules.check_firewall, (*RULE, "FromPort"), 22, "inbound rules"),
+        (rules.check_firewall, (*RULE, "ToPort"), 8443, "inbound rules"),
+        (rules.check_firewall, (*RULE, "IpProtocol"), "-1", "inbound rules"),
+        (rules.check_firewall, (*RULE, "IpRanges"), [{"CidrIp": "10.0.0.0/8"}], "inbound rules"),
+        (rules.check_firewall, (*RULE, "Ipv6Ranges"), [{"CidrIpv6": "::/0"}], "inbound rules"),
+        (rules.check_firewall, ("groups", 0, "IpPermissions"), [], "inbound rules"),
+        (rules.check_firewall, ("groups", 0, "GroupName"), "default", "security group"),
+        (rules.check_firewall, ("groups", 0, "Tags"), [], "tag"),
+        (rules.check_address, ("address_list",), [], "Elastic IP"),
+        (rules.check_address, ("address_list", 0, "Tags"), [], "tag"),
+        (rules.check_agent, ("agent_data", "PingStatus"), "ConnectionLost", "not online"),
+        (rules.check_agent, ("agent_data", "PlatformVersion"), "24.04", "26.04"),
+        (rules.check_images, (*API, "imageTagMutability"), "MUTABLE", "immutable"),
+        (rules.check_images, (*API, "encryptionConfiguration"), {"encryptionType": "KMS"}, "AES"),
+        (rules.check_images, ("policies_by_repository", "spend-cairn-api"), "{}", "others access"),
+        (rules.check_images, ("tags_by_repository", "spend-cairn-ai"), [], "tag"),
+        (
+            rules.check_role,
+            ("attached",),
+            [
+                "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore",
+                "arn:aws:iam::aws:policy/AdministratorAccess",
+            ],
+            "attached policies",
+        ),
+        (rules.check_role, ("inline", "extra"), {}, "inline policy"),
+        (
+            rules.check_role,
+            ("inline", "spend-cairn-server", "Statement", 2, "Resource"),
+            "*",
+            "inline policy",
+        ),
+        (
+            rules.check_role,
+            ("role_data", "AssumeRolePolicyDocument", "Statement", 0, "Principal"),
+            {"AWS": "*"},
+            "only EC2",
+        ),
+        (
+            rules.check_role,
+            ("role_data", "AssumeRolePolicyDocument", "Statement"),
+            [],
+            "only EC2",
+        ),
+        (rules.check_role, ("role_data", "Tags"), [], "tag"),
+        (rules.check_budget, ("budget_data", "BudgetType"), "USAGE", "cost budget"),
+        (rules.check_budget, ("budget_data", "TimeUnit"), "ANNUALLY", "monthly"),
+        (rules.check_budget, ("budget_data", "BudgetLimit", "Amount"), "100", "$29"),
+        (rules.check_budget, ("budget_data", "CostFilters"), {"Service": ["EC2"]}, "filters"),
+        (rules.check_budget, ("alerts", 0), (samples.notification(60), True), "50%"),
+        (rules.check_budget, ("alerts", 1), (samples.notification(80), False), "80%"),
+        (rules.check_budget, ("alerts", 2, 0), None, "100%"),
+    ],
+)
+def test_sec4_sec5_one_wrong_setting_is_reported(check, path, value, expected):
+    """Changing one setting makes its check report exactly that.
+
+    Args:
+        check: The check.
+        path: Where the value is in the fake account.
+        value: The wrong value.
+        expected: Words the problem must contain.
+
+    Returns:
+        None.
+
+    Raises:
+        AssertionError: The test fails.
+    """
+    aws = FakeAws()
+    if path == ("alerts", 2, 0):
+        # A pair cannot be changed in place, so the alert is removed.
+        del aws.alerts[2]
+    else:
+        change(path, value)(aws)
+
+    found = problems(check, aws)
+
+    assert len(found) == 1, found
+    assert expected in found[0]
+
+
+def test_forecast_alert_does_not_count_as_an_alert_on_actual_cost():
+    """An alert on forecast cost does not replace one on actual cost.
+
+    Returns:
+        None.
+
+    Raises:
+        AssertionError: The test fails.
+    """
+    aws = FakeAws()
+    aws.alerts[0][0]["NotificationType"] = "FORECASTED"
+
+    assert problems(rules.check_budget, aws) == ["there is no email alert at 50% of actual cost"]
+
+
+@pytest.mark.parametrize("count", [0, 2])
+def test_no_server_or_two_servers_is_reported(count):
+    """The server checks stop unless there is exactly one server.
+
+    Args:
+        count: How many servers there are.
+
+    Returns:
+        None.
+
+    Raises:
+        AssertionError: The test fails.
+    """
+    aws = FakeAws()
+    aws.server_list = [samples.server() for _ in range(count)]
+
+    with pytest.raises(rules.Missing, match="exactly one server"):
+        problems(rules.check_server, aws)
+
+
+@pytest.mark.parametrize(
+    "check, field, expected",
+    [
+        (rules.check_disk, "BlockDeviceMappings", "no disk"),
+        (rules.check_firewall, "SecurityGroups", "no security group"),
+    ],
+)
+def test_server_without_a_disk_or_firewall_is_reported(check, field, expected):
+    """A missing part is reported, and AWS is not asked about an empty list.
+
+    Args:
+        check: The check.
+        field: The part to empty.
+        expected: Words of the message.
+
+    Returns:
+        None.
+
+    Raises:
+        AssertionError: The test fails.
+    """
+    aws = FakeAws()
+    aws.server_list[0][field] = []
+
+    with pytest.raises(rules.Missing, match=expected):
+        problems(check, aws)

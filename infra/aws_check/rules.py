@@ -1,0 +1,404 @@
+"""What the AWS resources must look like. The reasons are in docs/aws-setup.md.
+
+Each check returns a list of problems, which is empty when all is well. A
+problem says what was expected and never repeats what AWS returned, so that no
+address, account number or name can appear in the output.
+"""
+
+from __future__ import annotations
+
+from client import TAG_KEY, TAG_VALUE
+
+SERVER_NAME = "spend-cairn-server"
+INSTANCE_TYPE = "t4g.small"
+# Canonical's account, and the name of its Ubuntu 26.04 images for ARM.
+IMAGE_OWNER = "099720109477"
+IMAGE_NAME = "/ubuntu-resolute-26.04-arm64-server-"
+UBUNTU_VERSION = "26.04"
+DISK_GIB = 20
+REPOSITORIES = ("spend-cairn-api", "spend-cairn-ai")
+AGENT_POLICY = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+BUDGET_NAME = "spend-cairn-monthly"
+BUDGET_USD = 29
+ALERT_PERCENTAGES = (50, 80, 100)
+
+
+class Missing(Exception):
+    """What a check needs does not exist, so it cannot look any further."""
+
+
+def check_server(aws, expected_policy):
+    """Checks the server's own settings (SEC-5).
+
+    Args:
+        aws: The AWS account to read.
+        expected_policy: Not used.
+
+    Returns:
+        A list of problems.
+
+    Raises:
+        Missing: There is not exactly one server.
+        ClientError, BotoCoreError: AWS could not be read.
+    """
+    server = _server(aws)
+    server_id = server["InstanceId"]
+    image = aws.image(server["ImageId"])
+    metadata = server.get("MetadataOptions", {})
+    profile = server.get("IamInstanceProfile", {}).get("Arn", "")
+
+    return _problems(
+        (server["State"]["Name"] == "running", "the server is not running"),
+        (server["InstanceType"] == INSTANCE_TYPE, f"the type is not {INSTANCE_TYPE}"),
+        (
+            image.get("OwnerId") == IMAGE_OWNER and IMAGE_NAME in image.get("Name", ""),
+            "the image is not Canonical's Ubuntu 26.04 for ARM",
+        ),
+        ("KeyName" not in server, "the server has an SSH key pair"),
+        (metadata.get("HttpTokens") == "required", "metadata version 2 is not required"),
+        (metadata.get("HttpPutResponseHopLimit") == 1, "the metadata hop limit is not 1"),
+        (
+            profile.endswith(f":instance-profile/{SERVER_NAME}"),
+            f"the server does not have the role {SERVER_NAME}",
+        ),
+        (
+            aws.server_attribute(server_id, "disableApiTermination") is True,
+            "termination protection is off",
+        ),
+        (
+            aws.server_attribute(server_id, "instanceInitiatedShutdownBehavior") == "stop",
+            "shutting down does not just stop the server",
+        ),
+        (server["Monitoring"]["State"] == "disabled", "detailed monitoring is on"),
+        (aws.cpu_credits(server_id) == "standard", "CPU credits are not Standard"),
+    )
+
+
+def check_disk(aws, expected_policy):
+    """Checks the server's disk (SEC-5).
+
+    Args:
+        aws: The AWS account to read.
+        expected_policy: Not used.
+
+    Returns:
+        A list of problems.
+
+    Raises:
+        Missing: There is no server, or it has no disk.
+        ClientError, BotoCoreError: AWS could not be read.
+    """
+    mappings = _server(aws).get("BlockDeviceMappings", [])
+    if not mappings:
+        raise Missing("the server has no disk")
+    volumes = aws.volumes([mapping["Ebs"]["VolumeId"] for mapping in mappings])
+
+    return _problems(
+        (len(volumes) == 1, "the server does not have exactly one disk"),
+        (all(v["Encrypted"] for v in volumes), "a disk is not encrypted"),
+        (all(v["Size"] == DISK_GIB for v in volumes), f"a disk is not {DISK_GIB} GiB"),
+        (all(v["VolumeType"] == "gp3" for v in volumes), "a disk is not gp3"),
+        (
+            all(m["Ebs"]["DeleteOnTermination"] for m in mappings),
+            "a disk stays when the server is terminated",
+        ),
+        (all(_tagged(v.get("Tags")) for v in volumes), "a disk does not have the tag"),
+    )
+
+
+def check_firewall(aws, expected_policy):
+    """Checks that only port 443 is open (SEC-4).
+
+    Args:
+        aws: The AWS account to read.
+        expected_policy: Not used.
+
+    Returns:
+        A list of problems.
+
+    Raises:
+        Missing: There is no server, or it has no security group.
+        ClientError, BotoCoreError: AWS could not be read.
+    """
+    group_ids = [group["GroupId"] for group in _server(aws).get("SecurityGroups", [])]
+    if not group_ids:
+        raise Missing("the server has no security group")
+    groups = aws.security_groups(group_ids)
+    rules = [rule for group in groups for rule in group.get("IpPermissions", [])]
+
+    return _problems(
+        (
+            len(groups) == 1 and groups[0]["GroupName"] == SERVER_NAME,
+            f"the server does not have only the security group {SERVER_NAME}",
+        ),
+        (
+            len(rules) == 1 and _is_https_from_anywhere(rules[0]),
+            "the inbound rules are not exactly: TCP 443 from 0.0.0.0/0",
+        ),
+        (all(_tagged(g.get("Tags")) for g in groups), "the security group does not have the tag"),
+    )
+
+
+def check_address(aws, expected_policy):
+    """Checks that the server has a reserved address.
+
+    Args:
+        aws: The AWS account to read.
+        expected_policy: Not used.
+
+    Returns:
+        A list of problems.
+
+    Raises:
+        Missing: There is not exactly one server.
+        ClientError, BotoCoreError: AWS could not be read.
+    """
+    addresses = aws.addresses(_server(aws)["InstanceId"])
+
+    return _problems(
+        (len(addresses) == 1, "the server does not have exactly one Elastic IP address"),
+        (all(_tagged(a.get("Tags")) for a in addresses), "the address does not have the tag"),
+    )
+
+
+def check_agent(aws, expected_policy):
+    """Checks that AWS's agent is connected, so that the server can be opened.
+
+    Args:
+        aws: The AWS account to read.
+        expected_policy: Not used.
+
+    Returns:
+        A list of problems.
+
+    Raises:
+        Missing: There is not exactly one server.
+        ClientError, BotoCoreError: AWS could not be read.
+    """
+    agent = aws.agent(_server(aws)["InstanceId"])
+
+    return _problems(
+        (agent.get("PingStatus") == "Online", "AWS's agent is not online"),
+        (
+            agent.get("PlatformName") == "Ubuntu" and agent.get("PlatformVersion") == UBUNTU_VERSION,
+            f"the agent does not report Ubuntu {UBUNTU_VERSION}",
+        ),
+    )
+
+
+def check_images(aws, expected_policy):
+    """Checks that both image repositories exist and are private.
+
+    Args:
+        aws: The AWS account to read.
+        expected_policy: Not used.
+
+    Returns:
+        A list of problems.
+
+    Raises:
+        ClientError: A repository does not exist, or AWS refused a call.
+        BotoCoreError: AWS could not be reached.
+    """
+    problems = []
+    for name in REPOSITORIES:
+        repository = aws.repository(name)
+        problems += _problems(
+            (repository["imageTagMutability"] == "IMMUTABLE", f"{name}: tags are not immutable"),
+            (
+                repository["encryptionConfiguration"]["encryptionType"] == "AES256",
+                f"{name}: encryption is not AES-256",
+            ),
+            (aws.repository_policy(name) is None, f"{name}: a policy gives others access"),
+            (
+                _tagged(aws.repository_tags(repository["repositoryArn"])),
+                f"{name}: it does not have the tag",
+            ),
+        )
+    return problems
+
+
+def check_role(aws, expected_policy):
+    """Checks that the server's role allows what the guide says and no more.
+
+    Args:
+        aws: The AWS account to read.
+        expected_policy: The inline policy the role must have, as a dict.
+
+    Returns:
+        A list of problems.
+
+    Raises:
+        ClientError: The role does not exist, or AWS refused a call.
+        BotoCoreError: AWS could not be reached.
+    """
+    role = aws.role(SERVER_NAME)
+    names = aws.inline_policies(SERVER_NAME)
+    policy_matches = names == [SERVER_NAME] and (
+        aws.inline_policy(SERVER_NAME, SERVER_NAME) == expected_policy
+    )
+
+    return _problems(
+        (_only_ec2_may_use(role["AssumeRolePolicyDocument"]), "not only EC2 may use the role"),
+        (
+            aws.attached_policies(SERVER_NAME) == [AGENT_POLICY],
+            "the attached policies are not exactly AmazonSSMManagedInstanceCore",
+        ),
+        (policy_matches, "the inline policy differs from infra/server-role-policy.json"),
+        (_tagged(role.get("Tags")), "the role does not have the tag"),
+    )
+
+
+def check_budget(aws, expected_policy):
+    """Checks the budget and its three email alerts.
+
+    Args:
+        aws: The AWS account to read.
+        expected_policy: Not used.
+
+    Returns:
+        A list of problems.
+
+    Raises:
+        ClientError: The budget does not exist, or AWS refused a call.
+        BotoCoreError: AWS could not be reached.
+    """
+    budget = aws.budget(BUDGET_NAME)
+    limit = budget.get("BudgetLimit", {})
+    emailed = {
+        notification["Threshold"]
+        for notification, has_email in aws.budget_alerts(BUDGET_NAME)
+        if has_email
+        and notification["NotificationType"] == "ACTUAL"
+        and notification["ComparisonOperator"] == "GREATER_THAN"
+        and notification.get("ThresholdType", "PERCENTAGE") == "PERCENTAGE"
+    }
+
+    return _problems(
+        (budget["BudgetType"] == "COST", "it is not a cost budget"),
+        (budget["TimeUnit"] == "MONTHLY", "the period is not monthly"),
+        (
+            limit.get("Unit") == "USD" and float(limit.get("Amount", 0)) == BUDGET_USD,
+            f"the amount is not ${BUDGET_USD}",
+        ),
+        (
+            not budget.get("CostFilters") and not budget.get("FilterExpression"),
+            "the budget has filters, so it does not count everything",
+        ),
+        *[
+            (percentage in emailed, f"there is no email alert at {percentage}% of actual cost")
+            for percentage in ALERT_PERCENTAGES
+        ],
+    )
+
+
+# The order of the setup guide, so that the first failure is the first thing to fix.
+CHECKS = (
+    ("Budget alerts", check_budget),
+    ("Image storage", check_images),
+    ("Server's role", check_role),
+    ("Firewall", check_firewall),
+    ("Server", check_server),
+    ("Disk", check_disk),
+    ("Reserved address", check_address),
+    ("AWS agent", check_agent),
+)
+
+
+def _server(aws):
+    """Finds our one server.
+
+    Args:
+        aws: The AWS account to read.
+
+    Returns:
+        The instance as EC2 describes it.
+
+    Raises:
+        Missing: There is no server with our tag, or more than one.
+        ClientError, BotoCoreError: AWS could not be read.
+    """
+    servers = aws.servers()
+    if len(servers) != 1:
+        raise Missing(f"expected exactly one server with the tag {TAG_KEY} = {TAG_VALUE} in Mumbai")
+    return servers[0]
+
+
+def _problems(*rules):
+    """Collects the messages of the rules that do not hold.
+
+    Args:
+        rules: Pairs of (whether the rule holds, what to say if it does not).
+
+    Returns:
+        A list of messages.
+
+    Raises:
+        Nothing.
+    """
+    return [message for holds, message in rules if not holds]
+
+
+def _tagged(tags):
+    """Tells whether a resource has our tag.
+
+    Args:
+        tags: AWS's list of {"Key": ..., "Value": ...} tags, or None.
+
+    Returns:
+        True if the tag is there.
+
+    Raises:
+        Nothing.
+    """
+    return {"Key": TAG_KEY, "Value": TAG_VALUE} in (tags or [])
+
+
+def _is_https_from_anywhere(rule):
+    """Tells whether a firewall rule is exactly TCP 443 from any IPv4 address.
+
+    Args:
+        rule: One entry of a security group's IpPermissions.
+
+    Returns:
+        True if the rule opens that and nothing else.
+
+    Raises:
+        Nothing.
+    """
+    return (
+        rule.get("IpProtocol") == "tcp"
+        and rule.get("FromPort") == 443
+        and rule.get("ToPort") == 443
+        and [entry.get("CidrIp") for entry in rule.get("IpRanges", [])] == ["0.0.0.0/0"]
+        and not rule.get("Ipv6Ranges")
+        and not rule.get("PrefixListIds")
+        and not rule.get("UserIdGroupPairs")
+    )
+
+
+def _only_ec2_may_use(trust_policy):
+    """Tells whether a role's trust policy lets only EC2 use the role.
+
+    AWS writes single values either as text or as a list with one entry.
+
+    Args:
+        trust_policy: The role's AssumeRolePolicyDocument.
+
+    Returns:
+        True if EC2 is the only one.
+
+    Raises:
+        Nothing.
+    """
+    statements = trust_policy.get("Statement", [])
+    if len(statements) != 1:
+        return False
+    statement = statements[0]
+    principal = statement.get("Principal", {})
+    return (
+        statement.get("Effect") == "Allow"
+        and list(principal) == ["Service"]
+        and principal["Service"] in ("ec2.amazonaws.com", ["ec2.amazonaws.com"])
+        and statement.get("Action") in ("sts:AssumeRole", ["sts:AssumeRole"])
+    )

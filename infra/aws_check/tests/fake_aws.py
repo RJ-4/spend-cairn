@@ -1,0 +1,272 @@
+"""A stand-in for AwsAccount, so that the rules are tested without AWS."""
+
+import samples
+
+
+class FakeAws:
+    """Holds a made-up account. A test changes a field to break one rule."""
+
+    def __init__(self):
+        """Creates an account that is set up as the guide says.
+
+        Raises:
+            OSError: The policy file cannot be read.
+        """
+        self.server_list = [samples.server()]
+        self.image_data = samples.image()
+        self.attributes = {
+            "disableApiTermination": True,
+            "instanceInitiatedShutdownBehavior": "stop",
+        }
+        self.credits = "standard"
+        self.volume_list = [samples.volume()]
+        self.groups = [samples.security_group()]
+        self.address_list = [samples.address()]
+        self.agent_data = samples.agent()
+        self.repositories = {
+            name: samples.repository(name) for name in ("spend-cairn-api", "spend-cairn-ai")
+        }
+        self.tags_by_repository = {name: list(samples.TAGS) for name in self.repositories}
+        self.policies_by_repository = {name: None for name in self.repositories}
+        self.role_data = samples.role()
+        self.attached = ["arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"]
+        self.inline = {"spend-cairn-server": samples.policy()}
+        self.budget_data = samples.budget()
+        self.alerts = [(samples.notification(p), True) for p in (50, 80, 100)]
+
+    def servers(self):
+        """Lists the servers.
+
+        Returns:
+            The servers.
+
+        Raises:
+            Nothing.
+        """
+        return self.server_list
+
+    def image(self, image_id):
+        """Reads the image.
+
+        Args:
+            image_id: Not used.
+
+        Returns:
+            The image.
+
+        Raises:
+            Nothing.
+        """
+        return self.image_data
+
+    def server_attribute(self, instance_id, attribute):
+        """Reads one server setting.
+
+        Args:
+            instance_id: Not used.
+            attribute: The setting's name.
+
+        Returns:
+            Its value.
+
+        Raises:
+            KeyError: The name is not one the checks may ask for.
+        """
+        return self.attributes[attribute]
+
+    def cpu_credits(self, instance_id):
+        """Reads the CPU credit setting.
+
+        Args:
+            instance_id: Not used.
+
+        Returns:
+            The setting.
+
+        Raises:
+            Nothing.
+        """
+        return self.credits
+
+    def volumes(self, volume_ids):
+        """Reads the disks.
+
+        Args:
+            volume_ids: Not used.
+
+        Returns:
+            The disks.
+
+        Raises:
+            Nothing.
+        """
+        return self.volume_list
+
+    def security_groups(self, group_ids):
+        """Reads the firewalls.
+
+        Args:
+            group_ids: Not used.
+
+        Returns:
+            The security groups.
+
+        Raises:
+            Nothing.
+        """
+        return self.groups
+
+    def addresses(self, instance_id):
+        """Lists the reserved addresses.
+
+        Args:
+            instance_id: Not used.
+
+        Returns:
+            The addresses.
+
+        Raises:
+            Nothing.
+        """
+        return self.address_list
+
+    def agent(self, instance_id):
+        """Reads the agent's information.
+
+        Args:
+            instance_id: Not used.
+
+        Returns:
+            The information.
+
+        Raises:
+            Nothing.
+        """
+        return self.agent_data
+
+    def repository(self, name):
+        """Reads a repository.
+
+        Args:
+            name: The repository's name.
+
+        Returns:
+            The repository.
+
+        Raises:
+            KeyError: There is no such repository.
+        """
+        return self.repositories[name]
+
+    def repository_tags(self, arn):
+        """Reads a repository's tags.
+
+        Args:
+            arn: The repository's ARN, which ends with its name.
+
+        Returns:
+            The tags.
+
+        Raises:
+            KeyError: There is no such repository.
+        """
+        return self.tags_by_repository[arn.split("/")[-1]]
+
+    def repository_policy(self, name):
+        """Reads a repository's policy.
+
+        Args:
+            name: The repository's name.
+
+        Returns:
+            The policy text, or None.
+
+        Raises:
+            KeyError: There is no such repository.
+        """
+        return self.policies_by_repository[name]
+
+    def role(self, name):
+        """Reads the role.
+
+        Args:
+            name: Not used.
+
+        Returns:
+            The role.
+
+        Raises:
+            Nothing.
+        """
+        return self.role_data
+
+    def attached_policies(self, role_name):
+        """Lists the attached policies.
+
+        Args:
+            role_name: Not used.
+
+        Returns:
+            The ARNs.
+
+        Raises:
+            Nothing.
+        """
+        return self.attached
+
+    def inline_policies(self, role_name):
+        """Lists the inline policies.
+
+        Args:
+            role_name: Not used.
+
+        Returns:
+            The names.
+
+        Raises:
+            Nothing.
+        """
+        return list(self.inline)
+
+    def inline_policy(self, role_name, policy_name):
+        """Reads an inline policy.
+
+        Args:
+            role_name: Not used.
+            policy_name: The policy's name.
+
+        Returns:
+            The document.
+
+        Raises:
+            KeyError: There is no such policy.
+        """
+        return self.inline[policy_name]
+
+    def budget(self, name):
+        """Reads the budget.
+
+        Args:
+            name: Not used.
+
+        Returns:
+            The budget.
+
+        Raises:
+            Nothing.
+        """
+        return self.budget_data
+
+    def budget_alerts(self, name):
+        """Lists the alerts.
+
+        Args:
+            name: Not used.
+
+        Returns:
+            (notification, has_email) pairs.
+
+        Raises:
+            Nothing.
+        """
+        return self.alerts

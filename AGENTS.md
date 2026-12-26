@@ -14,7 +14,8 @@ This file holds the rules for all four repositories. Each of the other three has
 | `docs/plan.md` | The build order, the current position, and the proof each step needs |
 | `docs/intent.md` | The original idea. The specification and design win where they differ. |
 | `docs/aws-setup.md` | Every AWS setting and how to delete the resources. Change it with every change in the console. |
-| `infra/` | Files for the server. `server-setup.sh` runs on a new server's first start. |
+| `infra/` | Files for AWS and the server. `server-setup.sh` runs on a new server's first start. `server-role-policy.json` is what the server may do in AWS. |
+| `infra/aws_check/` | Read-only check of the AWS settings, run in CloudShell. Layers: `check.py` (output), `rules.py`, `client.py` (AWS). |
 | `designs/final/` | The chosen look of the app. The other folders in `designs/` are earlier options. |
 | `spend-cairn-api/`, `spend-cairn-android/`, `spend-cairn-ai/` | Separate Git repositories, cloned here and ignored by this one. Run Git commands inside the right folder. |
 
@@ -65,19 +66,28 @@ Build only what the specification or the owner asks for. Suggest extras instead 
 
 ## Commands
 
-CI checks the full Git history for secrets. To run the same check here:
+CI runs what is below, and Semgrep and Trivy. Run these in `infra/aws_check`:
 
-```
-gitleaks git --redact --no-banner --verbose .
-```
+| Task | Command |
+|---|---|
+| Install | `uv sync` |
+| Tests with the 80% check | `uv run pytest --cov` |
 
-Check the shell scripts after changing them:
+Run these in this folder:
 
 ```
 uvx --from shellcheck-py==0.11.0.1 shellcheck infra/server-setup.sh
+uvx semgrep@1.190.0 scan --config p/default --metrics=off --strict
+gitleaks git --redact --no-banner --verbose .
 ```
 
-`infra/server-setup.sh` has no automated test and no coverage, because it installs software on a new server. It is proven by running it there. Above each shell function, a comment gives its purpose, parameters, what it returns and when it fails.
+## Code in this repository
+
+- `infra/server-setup.sh` has no automated test and no coverage, because it installs software on a new server. It is proven by running it there.
+- Above each shell function, a comment gives its purpose, parameters, what it returns and when it fails.
+- Python follows the docstring rule in `spend-cairn-ai/AGENTS.md`.
+- The check script must keep working with CloudShell's own Python and boto3, and print nothing it read from the account, because the owner copies the output into chats.
+- A new rule in `rules.py` needs made-up data in `tests/samples.py`. `test_client.py` passes it through botocore's Stubber, which catches names that AWS's API does not have.
 
 ## Keeping the AGENTS.md files current
 

@@ -1,0 +1,32 @@
+[project]
+name = "spend-cairn-aws-check"
+version = "0.1.0"
+description = "Checks the AWS resources of SpendCairn"
+requires-python = "==3.13.*"
+# CloudShell has its own boto3. This one is for the tests.
+dependencies = ["boto3==1.45.8"]
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+    # Measures which lines the tests run.
+    "pytest-cov==7.1.0",
+]
+
+[tool.uv]
+# The script is run from its folder, so there is no package to build.
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = [".", "tests"]
+testpaths = ["tests"]
+
+[tool.coverage.run]
+# Every file in this folder counts. Only the tests are left out.
+source = ["."]
+omit = ["tests/*", ".venv/*"]
+
+[tool.coverage.report]
+# The minimum for every repository (decision 0002).
+fail_under = 80
+show_missing = true

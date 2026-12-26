@@ -10,7 +10,7 @@ flowchart TB
     subgraph gh["GitHub Actions: checks run on every push, and the owner merges to main"]
         android["<b>spend-cairn-android</b><br/>secret check, build, tests,<br/>Semgrep, Trivy"]
         services["<b>spend-cairn-api, spend-cairn-ai</b><br/>secret check, build, tests,<br/>Semgrep, Trivy, ARM image<br/>(built, but not stored)"]
-        shared["<b>spend-cairn</b><br/>secret check"]
+        shared["<b>spend-cairn</b><br/>secret check, ShellCheck,<br/>check script tests,<br/>Semgrep, Trivy"]
         release["<b>Release button</b>, in each of the two<br/>repeats the checks on main,<br/>sets the next version number,<br/>stores the image, tags the commit"]
         deploy["<b>Deploy button</b>, in spend-cairn<br/>uses the Compose file on main,<br/>or an earlier commit to roll back"]
     end

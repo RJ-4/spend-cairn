@@ -1,0 +1,83 @@
+"""Checks the AWS resources against the setup guide, and changes nothing.
+
+Run it in AWS CloudShell, which has Python, boto3 and your sign-in:
+
+    python3 spend-cairn/infra/aws_check/check.py
+
+It prints PASS or FAIL for each part and ends with status 1 if anything failed.
+The output has no account number, server address or email address, so it can be
+copied into a chat.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import boto3
+from botocore.exceptions import BotoCoreError, ClientError
+
+import rules
+from client import AwsAccount
+
+POLICY_FILE = Path(__file__).resolve().parent.parent / "server-role-policy.json"
+
+
+def run(aws, expected_policy, out=print):
+    """Runs every check and prints the results.
+
+    AWS's error messages can contain the account number and names, so only the
+    short error code is printed.
+
+    Args:
+        aws: The AWS account to read.
+        expected_policy: The inline policy the server's role must have.
+        out: Prints one line.
+
+    Returns:
+        0 if everything passed, otherwise 1.
+
+    Raises:
+        Nothing for AWS errors, which become failed checks.
+    """
+    failed = 0
+    for name, check in rules.CHECKS:
+        try:
+            problems = check(aws, expected_policy)
+        except rules.Missing as missing:
+            problems = [str(missing)]
+        except ClientError as error:
+            problems = [f"AWS could not answer: {error.response['Error']['Code']}"]
+        except BotoCoreError as error:
+            problems = [f"AWS could not be reached: {type(error).__name__}"]
+
+        out(f"{'FAIL' if problems else 'PASS'}  {name}")
+        for problem in problems:
+            out(f"        {problem}")
+        failed += bool(problems)
+
+    out(f"{len(rules.CHECKS)} checks, {failed} failed")
+    return 1 if failed else 0
+
+
+def main(session=None, out=print):
+    """Reads the expected policy and checks the account you are signed in to.
+
+    Args:
+        session: A boto3 session. CloudShell's own sign-in is used if not given.
+        out: Prints one line.
+
+    Returns:
+        The exit status of run().
+
+    Raises:
+        OSError: The policy file cannot be read.
+        BotoCoreError: The AWS clients cannot be created.
+    """
+    expected_policy = json.loads(POLICY_FILE.read_text(encoding="utf-8"))
+    return run(AwsAccount(session or boto3.session.Session()), expected_policy, out)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
