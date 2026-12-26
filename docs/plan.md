@@ -2,7 +2,7 @@
 
 *Last updated: 26 December 2026.*
 
-**Current position:** Phase 0 is complete. Step 1.1 is done: the server is set up as the [setup guide](aws-setup.md) describes. The owner has a separate admin user with MFA, and no free tier. AWS's agent came with Ubuntu 26.04 ([decision 0003](decisions/0003-release-deployment-and-server.md)). Step 1.2 is done: both services are released as version `0.1.1`, and both images start on the server. **Step 1.3** runs on the server since 26 December 2026 ([shared#81](https://github.com/RJ-4/spend-cairn/pull/81), [shared#82](https://github.com/RJ-4/spend-cairn/pull/82)): the start script passed, a scan found only port 443, the AI service cannot reach the database, the test alert arrived and the check script was as expected. It is ticked when the certificate has renewed by itself, which the owner looks for on 31 December. Step 1.4 is done: the **Deploy** button puts `main` on the server, and `v0.1.1`, with version `0.1.2` of both services, runs there since 26 December 2026. Step 1.5 is done: the real version of the app, installed from the owner's PC, reached the server from their phone over mobile data on 26 December 2026. **Next** is step 1.6, the first memory test ([#68](https://github.com/RJ-4/spend-cairn/issues/68)). The Caddy image has known flaws, which the owner accepts for now ([decision 0007](decisions/0007-image-findings-without-a-fix.md)).
+**Current position:** Phase 0 is complete. Step 1.1 is done: the server is set up as the [setup guide](aws-setup.md) describes. The owner has a separate admin user with MFA, and no free tier. AWS's agent came with Ubuntu 26.04 ([decision 0003](decisions/0003-release-deployment-and-server.md)). Step 1.2 is done: both services are released as version `0.1.1`, and both images start on the server. **Step 1.3** runs on the server since 26 December 2026 ([shared#81](https://github.com/RJ-4/spend-cairn/pull/81), [shared#82](https://github.com/RJ-4/spend-cairn/pull/82)): the start script passed, a scan found only port 443, the AI service cannot reach the database, the test alert arrived and the check script was as expected. It is ticked when the certificate has renewed by itself, which the owner looks for on 31 December. Step 1.4 is done: the **Deploy** button puts `main` on the server, and `v0.1.1`, with version `0.1.2` of both services, runs there since 26 December 2026. Step 1.5 is done: the real version of the app, installed from the owner's PC, reached the server from their phone over mobile data on 26 December 2026. Step 1.6 is done: without load, every container uses less than a third of its memory limit, but the system outside them uses more than estimated ([design 1.2](technical-design.md#12-memory)). **Next,** on 31 December, the owner checks the certificate and repeats the memory reading with the commands in [#68](https://github.com/RJ-4/spend-cairn/issues/68). Then step 1.3 is ticked, the phase check follows, and Phase 2 starts. The Caddy image has known flaws, which the owner accepts for now ([decision 0007](decisions/0007-image-findings-without-a-fix.md)).
 
 - AWS is set up by hand in the console, without Terraform ([decision 0005](decisions/0005-aws-console-instead-of-terraform.md)). Phase 1 lists what the owner and the agent each do.
 - Releases and deployments follow [decision 0003](decisions/0003-release-deployment-and-server.md).
@@ -128,11 +128,10 @@ The repositories are public, so all proof uses made-up data and contains no secr
   - Build: the real version uses the server's address over HTTPS only. The address is set on the PC, not in Git. Until step 5.6 creates the signing key, this version is signed with the PC's debug key. It must be uninstalled once before the app from step 5.6 is installed.
   - Owner: install it on the phone and turn Wi-Fi off.
   - Proof: it connects from a real phone on mobile data. A test shows that plain HTTP is refused.
-- [ ] **1.6 First memory test** (`shared`)
-  - Build: a 30-minute k6 test.
-  - Agent: ask before downloading k6, then run the test from the PC.
-  - Owner: run the agent's commands on the server that show memory, swap and restarts.
-  - Proof: no container was stopped or restarted, and swap use stayed flat. If it fails, move to 4 GB and record the decision. The full test with expenses follows in step 5.4.
+- [x] **1.6 First memory reading** (`shared`)
+  - Build: nothing. The memory that each container uses without load is read on the server. A load test would say little now, because only the health check can be called, so the first one is step 5.4.
+  - Owner: run the agent's commands on the server, which show memory, swap and restarts. Repeat them on 31 December, with the certificate check of step 1.3, to see whether memory use has grown.
+  - Proof: every container uses less than 80% of its limit, and none was restarted or stopped for lack of memory. The numbers are in design section 1.2.
 
 **Phase check:** the owner opens the app on their phone and sees that the server is reachable.
 
@@ -220,8 +219,10 @@ The repositories are public, so all proof uses made-up data and contains no secr
   - Build: logs in CloudWatch for 30 days. Alerts for server failure, low disk space and repeated errors.
   - Proof: each alert is triggered once on purpose and arrives.
 - [ ] **5.4 Full load test** (`shared`) PERF-1
-  - Build: k6 with 10 active users and 10,000 expenses each.
-  - Proof: 95% of requests take under 500 ms on the real server for 30 minutes, within the memory limits.
+  - Build: a 30-minute k6 test with 10 active users and 10,000 expenses each. It is the first load test.
+  - Agent: ask before downloading k6. Keep the server's address out of Git and of k6's output.
+  - Owner: run the agent's commands on the server that show memory, swap and restarts.
+  - Proof: on the real server, 95% of requests take under 500 ms, no container was stopped or restarted, and swap use stayed flat. If memory is too small, move to 4 GB and record the decision.
 - [ ] **5.5 Security check** (all) SEC-2
   - Build: go through the OWASP Top 10 and design section 10, and fix what is found.
   - Proof: a written result for each point, with the test that covers it. No open critical or high issue.
