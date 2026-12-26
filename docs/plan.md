@@ -124,7 +124,7 @@ The repositories are public, so all proof uses made-up data and contains no secr
   - Owner: create the Systems Manager document and a second role for GitHub that can only run it on our server, and save the role's ID as a GitHub secret. After merging, press Deploy for a new version, then again with the previous tag.
   - Agent: check the public logs.
   - Proof: the owner deploys a new version, rolls back to the previous tag, and records how long each interruption lasted, as the run's summary shows it. The public workflow logs show no secret or server address.
-- [ ] **1.5 App to server** (`android`): [android#6](https://github.com/RJ-4/spend-cairn-android/pull/6)
+- [ ] **1.5 App to server** (`android`): [android#6](https://github.com/RJ-4/spend-cairn-android/pull/6), [shared#90](https://github.com/RJ-4/spend-cairn/pull/90)
   - Build: the real version uses the server's address over HTTPS only. The address is set on the PC, not in Git. Until step 5.6 creates the signing key, this version is signed with the PC's debug key. It must be uninstalled once before the app from step 5.6 is installed.
   - Owner: install it on the phone and turn Wi-Fi off.
   - Proof: it connects from a real phone on mobile data. A test shows that plain HTTP is refused.
