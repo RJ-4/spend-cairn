@@ -22,6 +22,8 @@ REPOSITORIES = ("spend-cairn-api", "spend-cairn-ai")
 KEPT_IMAGES = 5
 AGENT_POLICY = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
 RELEASE_ROLE = "spend-cairn-release"
+DEPLOY_ROLE = "spend-cairn-deploy"
+DEPLOY_DOCUMENT = "spend-cairn-deploy"
 # GitHub's identity provider, as the end of its ARN, and who its sign-ins are for.
 GITHUB_PROVIDER = ":oidc-provider/token.actions.githubusercontent.com"
 AWS_AUDIENCE = "sts.amazonaws.com"
@@ -276,28 +278,50 @@ def check_release_role(aws, policies):
             refused a call.
         BotoCoreError: AWS could not be reached.
     """
-    role = aws.role(RELEASE_ROLE)
-    trust = role["AssumeRolePolicyDocument"]
-    names = aws.inline_policies(RELEASE_ROLE)
-    policy_matches = names == [RELEASE_ROLE] and (
-        aws.inline_policy(RELEASE_ROLE, RELEASE_ROLE) == policies["release"]
-    )
-    provider = _github_provider(trust)
-    trust_matches = provider is not None and (
-        _conditions(trust) == _conditions(policies["release_trust"])
+    return _github_role_problems(aws, policies, RELEASE_ROLE, "release")
+
+
+def check_deploy_document(aws, policies):
+    """Checks the only command GitHub may run on the server.
+
+    Args:
+        aws: The AWS account to read.
+        policies: The expected policies. "deploy_document" is the document's content.
+
+    Returns:
+        A list of problems.
+
+    Raises:
+        ClientError: The document does not exist, or AWS refused a call.
+        BotoCoreError: AWS could not be reached.
+        ValueError: The document is not JSON.
+    """
+    return _problems(
+        (
+            json.loads(aws.document(DEPLOY_DOCUMENT)) == policies["deploy_document"],
+            "its default version differs from infra/deploy-document.json",
+        ),
+        (_tagged(aws.document_tags(DEPLOY_DOCUMENT)), "the document does not have the tag"),
     )
 
-    return _problems(
-        (trust_matches, "the trust policy differs from infra/github-release-trust-policy.json"),
-        (aws.attached_policies(RELEASE_ROLE) == [], "it has attached policies"),
-        (policy_matches, "the inline policy differs from infra/github-release-role-policy.json"),
-        # Without our trust policy there is no provider to read, and that is reported above.
-        (
-            provider is None or AWS_AUDIENCE in aws.oidc_audiences(provider),
-            f"GitHub's identity provider does not have the audience {AWS_AUDIENCE}",
-        ),
-        (_tagged(role.get("Tags")), "the role does not have the tag"),
-    )
+
+def check_deploy_role(aws, policies):
+    """Checks that only our Deploy workflow can sign in, and can only deploy.
+
+    Args:
+        aws: The AWS account to read.
+        policies: The expected policies. "deploy" is the role's inline policy, and
+            "deploy_trust" says who may use the role.
+
+    Returns:
+        A list of problems.
+
+    Raises:
+        ClientError: The role or the identity provider does not exist, or AWS
+            refused a call.
+        BotoCoreError: AWS could not be reached.
+    """
+    return _github_role_problems(aws, policies, DEPLOY_ROLE, "deploy")
 
 
 def check_budget(aws, policies):
@@ -354,7 +378,50 @@ CHECKS = (
     ("Reserved address", check_address),
     ("AWS agent", check_agent),
     ("GitHub's role for releases", check_release_role),
+    ("Deploy document", check_deploy_document),
+    ("GitHub's role for deployments", check_deploy_role),
 )
+
+
+def _github_role_problems(aws, policies, role_name, kind):
+    """Checks a role that a GitHub workflow signs in to.
+
+    Args:
+        aws: The AWS account to read.
+        policies: The expected policies, with the keys kind and f"{kind}_trust".
+        role_name: The role, whose one inline policy has the same name.
+        kind: "release" or "deploy".
+
+    Returns:
+        A list of problems.
+
+    Raises:
+        ClientError: The role or the identity provider does not exist, or AWS
+            refused a call.
+        BotoCoreError: AWS could not be reached.
+    """
+    role = aws.role(role_name)
+    trust = role["AssumeRolePolicyDocument"]
+    names = aws.inline_policies(role_name)
+    policy_matches = names == [role_name] and (
+        aws.inline_policy(role_name, role_name) == policies[kind]
+    )
+    provider = _github_provider(trust)
+    trust_matches = provider is not None and (
+        _conditions(trust) == _conditions(policies[f"{kind}_trust"])
+    )
+
+    return _problems(
+        (trust_matches, f"the trust policy differs from infra/github-{kind}-trust-policy.json"),
+        (aws.attached_policies(role_name) == [], "it has attached policies"),
+        (policy_matches, f"the inline policy differs from infra/github-{kind}-role-policy.json"),
+        # Without our trust policy there is no provider to read, and that is reported above.
+        (
+            provider is None or AWS_AUDIENCE in aws.oidc_audiences(provider),
+            f"GitHub's identity provider does not have the audience {AWS_AUDIENCE}",
+        ),
+        (_tagged(role.get("Tags")), "the role does not have the tag"),
+    )
 
 
 def _server(aws):

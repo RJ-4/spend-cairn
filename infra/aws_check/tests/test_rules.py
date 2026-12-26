@@ -205,6 +205,29 @@ SUBJECT = "token.actions.githubusercontent.com:sub"
         (rules.check_release_role, TRUST[:-1], [], "trust policy"),
         (rules.check_release_role, ("audiences",), [], "audience"),
         (rules.check_release_role, ("release_role_data", "Tags"), [], "tag"),
+        (rules.check_deploy_document, ("document_data", "parameters"), {}, "differs"),
+        (
+            rules.check_deploy_document,
+            ("document_data", "mainSteps", 0, "inputs", "runCommand"),
+            ["{{ commit }}"],
+            "differs",
+        ),
+        (rules.check_deploy_document, ("document_tag_list",), [], "tag"),
+        (rules.check_deploy_role, ("deploy_attached",), [rules.AGENT_POLICY], "attached"),
+        (
+            rules.check_deploy_role,
+            ("deploy_inline", "spend-cairn-deploy", "Statement", 0, "Resource"),
+            "*",
+            "inline policy",
+        ),
+        (
+            rules.check_deploy_role,
+            ("deploy_role_data", "AssumeRolePolicyDocument", "Statement", 0, "Condition"),
+            {"StringLike": {SUBJECT: "repo:RJ-4*"}},
+            "trust policy",
+        ),
+        (rules.check_deploy_role, ("audiences",), [], "audience"),
+        (rules.check_deploy_role, ("deploy_role_data", "Tags"), [], "tag"),
         (rules.check_budget, ("budget_data", "BudgetType"), "USAGE", "cost budget"),
         (rules.check_budget, ("budget_data", "TimeUnit"), "ANNUALLY", "monthly"),
         (rules.check_budget, ("budget_data", "BudgetLimit", "Amount"), "100", "$29"),
@@ -337,3 +360,59 @@ def test_only_the_main_branches_of_the_two_services_may_release():
     assert [s.split("/")[1].split("@")[0] for s in subjects] == list(rules.REPOSITORIES)
     for subject in subjects:
         assert subject.endswith(":ref:refs/heads/main") and "*" not in subject
+
+
+def test_sec5_only_the_main_branch_of_spend_cairn_may_deploy():
+    """The trust policy file names one branch of one repository, without any wildcard.
+
+    Returns:
+        None.
+
+    Raises:
+        AssertionError: The test fails.
+    """
+    condition = samples.policies()["deploy_trust"]["Statement"][0]["Condition"]
+
+    assert list(condition) == ["StringEquals"]
+    subject = condition["StringEquals"][SUBJECT]
+    assert subject.split("/")[1].split("@")[0] == "spend-cairn"
+    assert subject.endswith(":ref:refs/heads/main") and "*" not in subject
+
+
+def test_sec5_the_deploy_role_may_only_send_our_document_to_our_server():
+    """No other document can be named, and only a server with our tag is reached.
+
+    Returns:
+        None.
+
+    Raises:
+        AssertionError: The test fails.
+    """
+    statements = samples.deploy_policy()["Statement"]
+    send = [s for s in statements if "ssm:SendCommand" in s["Action"]]
+
+    assert [s["Resource"] for s in send] == [
+        f"arn:aws:ssm:ap-south-1:*:document/{rules.DEPLOY_DOCUMENT}",
+        "arn:aws:ec2:ap-south-1:*:instance/*",
+    ]
+    assert send[1]["Condition"] == {"StringEquals": {"ssm:resourceTag/project": "spend-cairn"}}
+    others = [s for s in statements if s not in send]
+    assert [s["Action"] for s in others] == [
+        ["ssm:GetCommandInvocation", "ssm:ListCommandInvocations"]
+    ]
+
+
+def test_sec5_the_deploy_document_accepts_only_a_commit_id():
+    """Its one parameter cannot carry a command.
+
+    Returns:
+        None.
+
+    Raises:
+        AssertionError: The test fails.
+    """
+    parameters = samples.deploy_document()["parameters"]
+
+    assert list(parameters) == ["commit"]
+    assert parameters["commit"]["allowedPattern"] == "^[0-9a-f]{40}$"
+

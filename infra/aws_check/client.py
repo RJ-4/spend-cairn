@@ -311,6 +311,39 @@ class AwsAccount:
         response = self._iam.get_open_id_connect_provider(OpenIDConnectProviderArn=arn)
         return response["ClientIDList"]
 
+    def document(self, name):
+        """Reads the version of a Systems Manager document that runs when none is named.
+
+        Args:
+            name: The document's name.
+
+        Returns:
+            The document as JSON text.
+
+        Raises:
+            ClientError, BotoCoreError: See the class. A missing document is a
+                ClientError.
+        """
+        response = self._ssm.get_document(
+            Name=name, DocumentVersion="$DEFAULT", DocumentFormat="JSON"
+        )
+        return response["Content"]
+
+    def document_tags(self, name):
+        """Reads a Systems Manager document's tags.
+
+        Args:
+            name: The document's name.
+
+        Returns:
+            A list of tags.
+
+        Raises:
+            ClientError, BotoCoreError: See the class.
+        """
+        response = self._ssm.list_tags_for_resource(ResourceType="Document", ResourceId=name)
+        return response["TagList"]
+
     def budget(self, name):
         """Reads a budget.
 
