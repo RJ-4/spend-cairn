@@ -10,5 +10,5 @@
 
 **Decision:** the second, on the owner's choice.
 - Every run lists all high and critical findings of the image, so an unfixed one stays visible.
-- A finding stops the build as soon as a fix exists. The fix is then a newer base image or library.
+- A finding stops the build as soon as a fix exists. The fix is then a newer base image or library. Until the base image has it, the `Dockerfile` upgrades the package, or removes what the service does not use.
 - This is only for the scan of an image. The scan of each repository's own dependencies still fails on every high and critical finding.
