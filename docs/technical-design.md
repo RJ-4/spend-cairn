@@ -481,7 +481,8 @@ Text in expenses could try to give the AI instructions. The protection does not 
 
 - Every save, edit or delete makes the home, list and analysis data reload.
 - Amounts are converted from text to paise without floating-point numbers. The app repeats the server's checks for quick feedback, but the server decides.
-- The real version allows only HTTPS. The test version may also use plain HTTP, but only to your PC. The server address is fixed when the APK is built, so changing it needs a new APK. The address is reserved in AWS, so it survives a server rebuild.
+- The real version allows only HTTPS. The test version may also use plain HTTP, but only to your PC. The server address is fixed when the APK is built, so changing it needs a new APK. The address is reserved in AWS, so it survives a server rebuild. It is given to the build as a Gradle property that is kept on the PC, so it is not in Git.
+- Until the app has its own signing key (plan step 5.6), the real version is signed with the PC's debug key, and only the owner's phone gets it.
 - From Android 17, reaching your PC over the local network needs the "nearby devices" permission. Only the test version declares and asks for it.
 - The APK contains no secrets, because anyone can open an APK and read it.
 - A test version of the app uses the server on your PC and can be installed next to the real one.
