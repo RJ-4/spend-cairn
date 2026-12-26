@@ -260,7 +260,7 @@ CREATE POLICY own_rows ON expense
 
 The value is set with `set_config('app.user_id', ?, true)`, which lasts for one transaction only. A reused connection therefore cannot carry over another user.
 
-**Database accounts:** `sc_owner` owns the tables and runs migrations. `sc_app` is used by the application and cannot bypass row security.
+**Database accounts:** `sc_owner` owns the tables and runs migrations. `sc_app` is used by the application and cannot bypass row security. Neither is a superuser. On the server, `infra/db-init.sh` creates `sc_owner` with the database, and PostgreSQL's own superuser `postgres` has no password, so it works only from inside the database's container.
 
 A few tasks need data across users. Each is a narrow database function owned by `sc_owner` that returns only what is listed:
 
@@ -515,6 +515,7 @@ Text in expenses could try to give the AI instructions. The protection does not 
 
 **Network**
 - Only port 443 is open.
+- Caddy passes on only `/actuator/health` and `/api/`. Everything else is not found.
 - PostgreSQL is on a private container network that only Spring Boot can join. The AI service cannot reach it.
 - Containers cannot use the server's AWS permissions. Spring Boot gets its own key, which can only send notification emails.
 - The disk and backups are encrypted.
@@ -534,9 +535,11 @@ In `spend-cairn-api`, `spend-cairn-android` and `spend-cairn-ai`, each for its o
 2. Scan: Semgrep (code), Trivy (dependencies and images). Critical or high findings stop the build. In a server image, only those that have a fix do, and the others are listed in the run ([decision 0007](decisions/0007-image-findings-without-a-fix.md)). For Semgrep, `ERROR` counts as high. Trivy checks the libraries that the programs and their tests run with, not those of the build tools.
 3. For the backend and AI service only: build the ARM server image on an ARM machine, start it, call its health endpoint and scan it. It is not stored.
 
-In `spend-cairn`, the pipeline runs ShellCheck on the server's scripts, the tests of the AWS check script with their coverage, Semgrep, Trivy on its Python packages, and the secret check. The AWS settings are not in files that Trivy could scan, and its standard checks do not cover Compose files. The script checks the AWS settings instead (see "AWS resources" below).
+In `spend-cairn`, the pipeline runs ShellCheck on the server's scripts, checks that Compose can read the Compose file and Caddy the Caddyfile, the tests of the AWS check script with their coverage, Semgrep, Trivy on its Python packages, and the secret check. The AWS settings are not in files that Trivy could scan, and its standard checks do not cover Compose files. The script checks the AWS settings instead (see "AWS resources" below).
 
 **Release and deployment**
+
+The server keeps a copy of `spend-cairn` in `/opt/spend-cairn`. `infra/start.sh` reads the database password from Parameter Store with AWS's command line tool, and the server's address and image storage from the server itself, so none of them is in Git. It then starts the containers of `infra/compose.yaml` and checks them.
 
 Both are workflows that you start with GitHub's "Run workflow" button. Only people with write access to the repository can use it, and only the owner has that access. Anyone added as a collaborator could use both buttons, so first put them behind a GitHub environment that needs the owner's approval.
 

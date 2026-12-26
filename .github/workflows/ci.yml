@@ -20,6 +20,20 @@ jobs:
       - name: Check the shell scripts
         run: shellcheck infra/*.sh
 
+      # Compose only reads its file, and Caddy only reads its own, so nothing is started.
+      # The three values are made up.
+      - name: Check the Compose file and the Caddyfile
+        env:
+          REGISTRY: registry.example.com
+          SERVER_ADDRESS: 192.0.2.1
+          DB_OWNER_PASSWORD: made-up
+        run: |
+          docker compose --file infra/compose.yaml config --quiet
+          image=$(docker compose --file infra/compose.yaml config --images caddy)
+          docker run --rm --env SERVER_ADDRESS \
+            --volume "$PWD/infra/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            "$image" caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:

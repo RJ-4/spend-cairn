@@ -1,0 +1,192 @@
+#!/usr/bin/env bash
+# Starts or updates SpendCairn on the server: the containers of compose.yaml,
+# with the image storage, the server's address and the database password read on
+# the server itself. Run it there, as root:
+#
+#   sudo bash /opt/spend-cairn/infra/start.sh
+#
+# It prints no account number, address or password, so the output can be shared.
+#
+# Parameters: none.
+# Returns: exit status 0 when both services are healthy, HTTPS answers with a
+# trusted certificate and the AI service cannot reach the database.
+# Fails: exit status 1 otherwise, or when a download or a start fails.
+set -euo pipefail
+# Without this, a failure inside $(...) would be missed.
+shopt -s inherit_errexit
+
+# Docker and the ECR helper look for their settings and cache here. "sudo" may
+# leave the folder of the user who called it.
+export HOME=/root
+
+# The server's own service for facts about itself. Only the server reaches it.
+readonly METADATA_URL='http://169.254.169.254/latest'
+# server-setup.sh installs it here.
+readonly AWS_CLI='/snap/bin/aws'
+readonly PASSWORD_PARAMETER='/spend-cairn/db-owner-password'
+
+COMPOSE_FILE="$(dirname "$(readlink -f "$0")")/compose.yaml"
+readonly COMPOSE_FILE
+
+# Prints one line of progress.
+# Parameters: the words to print.
+# Returns: 0. Fails: never.
+say() {
+  echo "spend-cairn-start: $*"
+}
+
+# Copies its input to its output, with account numbers and IP addresses hidden.
+# Parameters: none.
+# Returns: 0. Fails: never.
+hide() {
+  sed -E -e 's/[0-9]{12}/ACCOUNT/g' -e 's/([0-9]{1,3}[.-]){3}[0-9]{1,3}/ADDRESS/g'
+}
+
+# Runs Docker Compose on our file.
+# Parameters: the arguments for "docker compose".
+# Returns: its exit status. Fails: when it fails.
+compose() {
+  docker compose --file "$COMPOSE_FILE" "$@"
+}
+
+# Reads one fact about this server.
+# Parameters: the path after the metadata address, for example meta-data/public-ipv4.
+# Returns: 0 and prints the fact. Fails: when the server cannot tell it.
+metadata() {
+  local token
+  token=$(curl -fsS --retry 5 -X PUT "$METADATA_URL/api/token" \
+    -H 'X-aws-ec2-metadata-token-ttl-seconds: 60')
+  curl -fsS --retry 5 -H "X-aws-ec2-metadata-token: $token" "$METADATA_URL/$1"
+}
+
+# Sets what compose.yaml needs, as environment variables: REGISTRY,
+# SERVER_ADDRESS and DB_OWNER_PASSWORD. None of them is printed or saved in a
+# file of ours.
+# Parameters: none.
+# Returns: 0. Fails: when one of them cannot be read.
+load_settings() {
+  local region
+  region=$(metadata meta-data/placement/region)
+  SERVER_ADDRESS=$(metadata meta-data/public-ipv4)
+
+  # server-setup.sh wrote the registry's address into Docker's settings.
+  REGISTRY=$(python3 -c '
+import json
+print(next(iter(json.load(open("/root/.docker/config.json"))["credHelpers"])))
+')
+
+  DB_OWNER_PASSWORD=$("$AWS_CLI" ssm get-parameter --region "$region" \
+    --name "$PASSWORD_PARAMETER" --with-decryption \
+    --query Parameter.Value --output text 2> >(hide >&2))
+
+  export REGISTRY SERVER_ADDRESS DB_OWNER_PASSWORD
+}
+
+# Asks a health endpoint from inside the AI service's container.
+# Parameters: the endpoint's address.
+# Returns: 0 when it answers as healthy, 1 otherwise. Fails: never else.
+ai_sees_healthy() {
+  compose exec -T ai python -c '
+import sys, urllib.request
+body = urllib.request.urlopen(sys.argv[1], timeout=5).read()
+sys.exit(0 if b"\"status\":\"UP\"" in body else 1)
+' "$1" >/dev/null 2>&1
+}
+
+# Tries to connect from the AI service to the database, by its address, so that
+# a name which cannot be looked up does not count as closed.
+# Parameters: none.
+# Returns: 0 when no connection is possible, 1 when it is, or when the database
+# or the AI service is not running. Fails: never else.
+database_closed_to_ai() {
+  local container address
+  container=$(compose ps --quiet db) || return 1
+  address=$(docker inspect --format \
+    '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$container") || return 1
+  [[ -n $address ]] || return 1
+
+  compose exec -T ai python -c '
+import socket, sys
+try:
+    socket.create_connection((sys.argv[1], 5432), timeout=5)
+except OSError:
+    sys.exit(0)
+sys.exit(1)
+' "$address" >/dev/null 2>&1
+}
+
+# Asks for the backend's health through Caddy, as a phone would, and so also
+# checks that the certificate is trusted and made for the server's address.
+# Parameters: none. Reads SERVER_ADDRESS.
+# Returns: 0 when healthy, 1 otherwise. Fails: never else.
+https_healthy() {
+  curl -fsS --max-time 5 --connect-to '::127.0.0.1:443' \
+    "https://$SERVER_ADDRESS/actuator/health" 2>/dev/null | grep -q '"status":"UP"'
+}
+
+# Shows the containers' last log lines, with account numbers and addresses hidden.
+# Parameters: none.
+# Returns: 0. Fails: when Compose cannot read the logs.
+show_logs() {
+  say "the last log lines:"
+  compose logs --no-color --tail 30 2>&1 | hide
+}
+
+# Repeats a check until it passes, for at most 3 minutes and the time the check
+# itself takes.
+# Parameters: the words that name the check, then the command and its arguments.
+# Returns: 0 when it passes, 1 when it never does. Fails: never else.
+check() {
+  local name=$1
+  shift
+  for _ in $(seq 90); do
+    if "$@"; then
+      say "$name: PASS"
+      return 0
+    fi
+    sleep 2
+  done
+  say "$name: FAIL"
+  return 1
+}
+
+# Downloads the images, starts or updates the containers and checks them.
+# Parameters: none.
+# Returns: 0 when every check passes. Fails: with 1 otherwise.
+main() {
+  if [[ $(id -u) -ne 0 ]]; then
+    say "run it with sudo"
+    return 1
+  fi
+  if [[ ! -x $AWS_CLI ]]; then
+    say "AWS's command line tool is missing: run server-setup.sh first"
+    return 1
+  fi
+
+  load_settings
+
+  compose pull --quiet 2>&1 | hide
+  say "images: downloaded"
+  if ! compose up --detach --remove-orphans 2>&1 | hide; then
+    show_logs
+    return 1
+  fi
+  # Caddy reads its file only when it starts, and Compose does not see that the
+  # file changed.
+  compose up --detach --no-deps --force-recreate caddy 2>&1 | hide
+
+  local failed=0
+  check "backend" ai_sees_healthy http://api:8080/actuator/health || failed=1
+  check "AI service" ai_sees_healthy http://127.0.0.1:8000/health || failed=1
+  check "database is closed to the AI service" database_closed_to_ai || failed=1
+  check "HTTPS with a trusted certificate" https_healthy || failed=1
+
+  if [[ $failed -eq 0 ]]; then
+    say "everything is running"
+  else
+    show_logs
+  fi
+  return "$failed"
+}
+
+main "$@"

@@ -14,7 +14,7 @@ This file holds the rules for all four repositories. Each of the other three has
 | `docs/plan.md` | The build order, the current position, and the proof each step needs |
 | `docs/intent.md` | The original idea. The specification and design win where they differ. |
 | `docs/aws-setup.md` | Every AWS setting and how to delete the resources. Change it with every change in the console. |
-| `infra/` | Files for AWS and the server. `server-setup.sh` runs on a new server's first start, and `try-images.sh` shows that released images start there. `server-role-policy.json` is what the server may do in AWS, and the `github-release-*` files are who may release and what a release may do. |
+| `infra/` | Files for AWS and the server. `server-setup.sh` runs on a new server's first start, and `start.sh` starts the containers of `compose.yaml`, with Caddy set up in `Caddyfile` and the database created by `db-init.sh`. `scan-ports.ps1` checks from the PC which ports are open. `server-role-policy.json` is what the server may do in AWS, and the `github-release-*` files are who may release and what a release may do. |
 | `infra/aws_check/` | Read-only check of the AWS settings, run in CloudShell. Layers: `check.py` (output), `rules.py`, `client.py` (AWS). |
 | `designs/final/` | The chosen look of the app. The other folders in `designs/` are earlier options. |
 | `spend-cairn-api/`, `spend-cairn-android/`, `spend-cairn-ai/` | Separate Git repositories, cloned here and ignored by this one. Run Git commands inside the right folder. |
@@ -52,7 +52,7 @@ Build only what the specification or the owner asks for. Suggest extras instead 
 ## Rules for every repository
 
 - **The repositories are public.** Never add passwords, keys, the server's address, backups, or real names, email addresses or expenses. Use made-up test data.
-- **Local secret files** (`application-local.yml`, and `.env` files such as `.env.local`) hold real passwords and keys. Never open, print, copy or commit them. The `.example` files are safe.
+- **Local secret files** (`application-local.yml`, and `.env` files such as `.env.local`) hold real passwords and keys. Never open, print, copy or commit them. The `.example` files are safe. Name the files a command reads: a pattern such as `application*.yml` also matches them.
 - **Semgrep:** do not use `--severity` to choose what fails a build. It offers no `HIGH` or `CRITICAL`, and choosing `ERROR` hides rules marked with them. Check the levels in a separate step, and scan with `--strict`, because Semgrep otherwise passes when it cannot parse a file or a rule times out. Follow `spend-cairn-ai/.github/workflows/ci.yml`.
 - **Image scan fails:** take a newer base image if one has the fix. If none does, upgrade only that package in the `Dockerfile`, naming the flaw, or remove what the service does not use. GitHub shows job logs only to signed-in users, so repeat the scan on the PC, without Docker: `trivy image --image-src remote --platform linux/arm64 --ignore-unfixed <base image>`.
 - **Logs** never contain personal data, expenses or chats (SEC-6).
@@ -77,18 +77,20 @@ CI runs what is below, and Semgrep and Trivy. Run these in `infra/aws_check`:
 Run these in this folder:
 
 ```
-uvx --from shellcheck-py==0.11.0.1 shellcheck infra/server-setup.sh infra/try-images.sh
+uvx --from shellcheck-py==0.11.0.1 shellcheck infra/server-setup.sh infra/start.sh infra/db-init.sh
 uvx semgrep@1.190.0 scan --config p/default --metrics=off --strict
 gitleaks git --redact --no-banner --verbose .
 ```
 
 ## Code in this repository
 
-- The shell scripts in `infra/` have no automated test and no coverage, because they install and start software on the server. They are proven by running them there.
+- The shell and PowerShell scripts in `infra/` have no automated test and no coverage, because they install, start or scan the server. They are proven by running them.
+- CI checks `compose.yaml` and `Caddyfile` without starting anything. Only the server shows that the containers work.
 - What a script prints on the server is copied into chats, so hide account numbers and addresses, also in Docker's errors and logs.
 - The server's sign-in to ECR is set up in `/root/.docker`, so a script that runs Docker there sets `HOME=/root`.
 - Above each shell function, a comment gives its purpose, parameters, what it returns and when it fails.
-- With every command for the owner, say where it runs: CloudShell or the server's Session Manager window. They look alike, and the check script was once run on the server.
+- The owner creates AWS resources and secrets in the console, so give console steps, not CloudShell commands.
+- With every command for the owner, say where it runs: CloudShell, the server's Session Manager window or their PC. The first two look alike, and the check script was once run on the server.
 - Python follows the docstring rule in `spend-cairn-ai/AGENTS.md`.
 - The check script must keep working with CloudShell's own Python and boto3, and print nothing it read from the account, because the owner copies the output into chats.
 - A new rule in `rules.py` needs made-up data in `tests/samples.py`. `test_client.py` passes it through botocore's Stubber, which catches names that AWS's API does not have.
