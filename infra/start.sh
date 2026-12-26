@@ -10,7 +10,9 @@
 # Parameters: none.
 # Returns: exit status 0 when both services are healthy, HTTPS answers with a
 # trusted certificate and the AI service cannot reach the database.
-# Fails: exit status 1 otherwise, or when a download or a start fails.
+# Fails: exit status 3 when an image is no longer stored in ECR or cannot be
+# downloaded, and then nothing was changed. Exit status 1 when a start or a
+# check fails, and the failing command's status when a setting cannot be read.
 set -euo pipefail
 # Without this, a failure inside $(...) would be missed.
 shopt -s inherit_errexit
@@ -24,6 +26,8 @@ readonly METADATA_URL='http://169.254.169.254/latest'
 # server-setup.sh installs it here.
 readonly AWS_CLI='/snap/bin/aws'
 readonly PASSWORD_PARAMETER='/spend-cairn/db-owner-password'
+# The exit status when nothing was changed. deploy.sh relies on it.
+readonly NOTHING_CHANGED=3
 
 COMPOSE_FILE="$(dirname "$(readlink -f "$0")")/compose.yaml"
 readonly COMPOSE_FILE
@@ -61,12 +65,11 @@ metadata() {
 
 # Sets what compose.yaml needs, as environment variables: REGISTRY,
 # SERVER_ADDRESS and DB_OWNER_PASSWORD. None of them is printed or saved in a
-# file of ours.
+# file of ours. It also sets REGION, the server's AWS region.
 # Parameters: none.
 # Returns: 0. Fails: when one of them cannot be read.
 load_settings() {
-  local region
-  region=$(metadata meta-data/placement/region)
+  REGION=$(metadata meta-data/placement/region)
   SERVER_ADDRESS=$(metadata meta-data/public-ipv4)
 
   # server-setup.sh wrote the registry's address into Docker's settings.
@@ -75,11 +78,37 @@ import json
 print(next(iter(json.load(open("/root/.docker/config.json"))["credHelpers"])))
 ')
 
-  DB_OWNER_PASSWORD=$("$AWS_CLI" ssm get-parameter --region "$region" \
+  DB_OWNER_PASSWORD=$("$AWS_CLI" ssm get-parameter --region "$REGION" \
     --name "$PASSWORD_PARAMETER" --with-decryption \
     --query Parameter.Value --output text 2> >(hide >&2))
 
   export REGISTRY SERVER_ADDRESS DB_OWNER_PASSWORD
+}
+
+# Checks that ECR still has each of our images that compose.yaml names. ECR
+# keeps only the newest 5 of each service, so an old version may be gone.
+# Parameters: none. Reads REGISTRY and REGION.
+# Returns: 0 when none is gone, 1 when one is. Fails: with 1 when ECR cannot be
+# asked.
+check_images_stored() {
+  local images image name gone missing=0
+  images=$(compose config --images) || return 1
+  while read -r image; do
+    [[ $image == "$REGISTRY/"* ]] || continue
+    name=${image#"$REGISTRY/"}
+    gone=$("$AWS_CLI" ecr batch-get-image --region "$REGION" \
+      --repository-name "${name%:*}" --image-ids "imageTag=${name##*:}" \
+      --query "length(failures[?failureCode=='ImageNotFound'])" --output text \
+      </dev/null 2> >(hide >&2)) || {
+      say "ECR could not be asked about $name"
+      return 1
+    }
+    if [[ $gone != 0 ]]; then
+      say "$name is no longer stored in ECR, so this version cannot be deployed"
+      missing=1
+    fi
+  done <<<"$images"
+  return "$missing"
 }
 
 # Asks a health endpoint from inside the AI service's container.
@@ -167,7 +196,8 @@ install_certificate_check() {
 # Downloads the images, starts or updates the containers, installs the
 # certificate check and checks the containers.
 # Parameters: none.
-# Returns: 0 when every check passes. Fails: with 1 otherwise.
+# Returns: 0 when every check passes. Fails: with 3 when the images cannot be
+# had, before anything is changed, and with 1 otherwise.
 main() {
   if [[ $(id -u) -ne 0 ]]; then
     say "run it with sudo"
@@ -180,7 +210,11 @@ main() {
 
   load_settings
 
-  compose pull --quiet 2>&1 | hide
+  check_images_stored || return "$NOTHING_CHANGED"
+  if ! compose pull --quiet 2>&1 | hide; then
+    say "images: the download failed"
+    return "$NOTHING_CHANGED"
+  fi
   say "images: downloaded"
   if ! compose up --detach --remove-orphans 2>&1 | hide; then
     show_logs

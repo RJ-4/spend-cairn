@@ -18,7 +18,10 @@ jobs:
           persist-credentials: false
 
       - name: Check the shell scripts
-        run: shellcheck infra/*.sh
+        run: shellcheck infra/*.sh .github/scripts/*.sh
+
+      - name: Test the Deploy workflow's scripts
+        run: bash .github/scripts/test_deploy_scripts.sh
 
       # Compose only reads its file, and Caddy only reads its own, so nothing is started.
       # The three values are made up.

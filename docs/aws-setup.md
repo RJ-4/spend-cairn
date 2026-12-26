@@ -242,10 +242,11 @@ sudo git clone https://github.com/RJ-4/spend-cairn.git /opt/spend-cairn
 sudo bash /opt/spend-cairn/infra/start.sh
 ```
 
-Later, to take over a change from `main`:
+Later, the **Deploy** button takes over changes from `main` (section 13). If GitHub cannot be used, the same is done by hand:
 
 ```
-sudo git -C /opt/spend-cairn pull
+sudo git -C /opt/spend-cairn fetch origin main
+sudo git -C /opt/spend-cairn checkout --detach origin/main
 sudo bash /opt/spend-cairn/infra/start.sh
 ```
 
@@ -274,7 +275,55 @@ sudo journalctl -u spend-cairn-certificate -n 10 --no-pager
 
 **When an alert arrives:** run `start.sh` again (section 11), which starts Caddy afresh, and then the test command without the `30`. If it still fails, look at Caddy's log with `sudo docker logs --tail 50 spend-cairn-caddy-1`. That log can hold the server's address, so remove it before you share any of it.
 
-## 13. Scan the ports
+## 13. The Deploy button
+
+The **Deploy** button in `spend-cairn` puts a version of the app on the server, without opening it. This needs GitHub's identity provider (section 8) and a server on which the app was started once (section 11).
+
+### The command GitHub may send
+
+GitHub cannot run whatever it likes on the server. It may run one Systems Manager document, which accepts only a commit's ID and runs [`infra/deploy.sh`](../infra/deploy.sh) from `main`.
+
+**Systems Manager → Documents → Create document → Command or Session**
+
+| Setting | Value | Reason |
+|---|---|---|
+| Name | `spend-cairn-deploy` | The role and the workflow name it |
+| Document type | **Command document** | It is run on a server |
+| Content | **JSON**, the contents of [`infra/deploy-document.json`](../infra/deploy-document.json) | |
+| Tags | The `project` tag | |
+
+**When the file changes:** open the document, **Actions → Create new version**, paste the new contents and save. Then, on its **Versions** tab, make the new version the **default**. Without that, the old one keeps running.
+
+### GitHub's role for deployments
+
+**IAM → Roles → Create role**
+
+1. Trusted entity: **Custom trust policy**. Paste the contents of [`infra/github-deploy-trust-policy.json`](../infra/github-deploy-trust-policy.json), and replace `ACCOUNT_NUMBER` with your account number. Never write it into the file in Git.
+2. Add no permissions. Name: `spend-cairn-deploy`. Add the tag. Create it.
+3. Open the role, **Add permissions → Create inline policy → JSON**, paste the contents of [`infra/github-deploy-role-policy.json`](../infra/github-deploy-role-policy.json), and name it `spend-cairn-deploy`.
+
+Only the `main` branch of `spend-cairn` may use the role. It can run that document on a server with the tag, and read the result of commands. It can read the results of every command run in this account, so no command may print a secret.
+
+**The secret:** in `spend-cairn` on GitHub, **Settings → Secrets and variables → Actions → New repository secret**: name `AWS_DEPLOY_ROLE_ARN`, value the **ARN** on the page of the role `spend-cairn-deploy`.
+
+### Deploy and roll back
+
+In `spend-cairn` on GitHub: **Actions → Deploy → Run workflow**, with the branch `main`.
+
+| Field | What happens |
+|---|---|
+| Empty | The newest `main` is deployed. If every check passes, it gets a version tag, such as `v0.1.1`. |
+| A tag, such as `v0.1.0` | Roll back: the service versions and the Compose and Caddy settings of that tag are deployed. The database is not rolled back. |
+
+The run's summary shows the service versions and how long the app did not answer. The log shows only the lines of our own scripts.
+
+**When it fails**, the full output is in **Systems Manager → Run Command → Command history**. It holds the containers' log lines, with addresses hidden. Check it before you copy any of it.
+
+- *No longer stored in ECR:* that version's image was deleted (section 2). Nothing was changed. Choose a newer tag.
+- *A check failed:* the server may run the new version in part. Run Deploy with the last tag that worked.
+- *No server took the command:* the server is stopped, or AWS's agent is not running (section 7).
+
+## 14. Scan the ports
 
 This shows from outside that only port 443 is open (SEC-4). Run it on **your own PC**, in the folder of this repository, after section 11:
 
@@ -288,7 +337,7 @@ If port 443 stops answering on the way, it stops with `FAIL` and says that the c
 
 The script never prints the address, but what you typed stays on the screen. **Copy only the last two lines** into a report. [The script](../infra/scan-ports.ps1) must not be changed to hold the address.
 
-## 14. Check the settings
+## 15. Check the settings
 
 The script reads the settings and changes nothing. Open **CloudShell** (the terminal icon at the top of the console), with Mumbai selected. Do not use the server's Session Manager window: you cannot write in the folder it starts in, and the server's role may not read these settings. Run:
 
@@ -312,9 +361,10 @@ First download a final backup, once there is data. Then, in Mumbai, in this orde
 - [ ] **Elastic IP:** release it. It is charged until you do.
 - [ ] **ECR:** delete both repositories.
 - [ ] **Security group:** delete `spend-cairn-server`.
-- [ ] **IAM roles:** delete `spend-cairn-server` and `spend-cairn-release`.
+- [ ] **IAM roles:** delete `spend-cairn-server`, `spend-cairn-release` and `spend-cairn-deploy`.
+- [ ] **Systems Manager document:** delete `spend-cairn-deploy`.
 - [ ] **IAM identity provider:** delete `token.actions.githubusercontent.com`, unless something else in the account uses it.
-- [ ] **GitHub secrets:** delete `AWS_ROLE_ARN` in `spend-cairn-api` and `spend-cairn-ai`.
+- [ ] **GitHub secrets:** delete `AWS_ROLE_ARN` in `spend-cairn-api` and `spend-cairn-ai`, and `AWS_DEPLOY_ROLE_ARN` in `spend-cairn`.
 - [ ] **Parameter Store:** delete everything under `/spend-cairn/`.
 - [ ] **SNS:** delete the topic `spend-cairn-alerts` and its subscription.
 - [ ] **Tag Editor** (in Resource Groups): a search in all regions for `project` = `spend-cairn` finds nothing.

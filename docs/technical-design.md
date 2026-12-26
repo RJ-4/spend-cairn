@@ -535,7 +535,7 @@ In `spend-cairn-api`, `spend-cairn-android` and `spend-cairn-ai`, each for its o
 2. Scan: Semgrep (code), Trivy (dependencies and images). Critical or high findings stop the build. In a server image, only those that have a fix do, and the others are listed in the run ([decision 0007](decisions/0007-image-findings-without-a-fix.md)). For Semgrep, `ERROR` counts as high. Trivy checks the libraries that the programs and their tests run with, not those of the build tools.
 3. For the backend and AI service only: build the ARM server image on an ARM machine, start it, call its health endpoint and scan it. It is not stored.
 
-In `spend-cairn`, the pipeline runs ShellCheck on the server's scripts, checks that Compose can read the Compose file and Caddy the Caddyfile, the tests of the AWS check script with their coverage, Semgrep, Trivy on its Python packages, and the secret check. The AWS settings are not in files that Trivy could scan, and its standard checks do not cover Compose files. The script checks the AWS settings instead (see "AWS resources" below).
+In `spend-cairn`, the pipeline runs ShellCheck on the server's scripts, checks that Compose can read the Compose file and Caddy the Caddyfile, the tests of the Deploy workflow's scripts, the tests of the AWS check script with their coverage, Semgrep, Trivy on its Python packages, and the secret check. The AWS settings are not in files that Trivy could scan, and its standard checks do not cover Compose files. The script checks the AWS settings instead (see "AWS resources" below).
 
 **Release and deployment**
 
@@ -548,13 +548,15 @@ Both are workflows that you start with GitHub's "Run workflow" button. Only peop
    - A version is used only once, so it always means the same image.
    - ECR keeps the newest 5 images of each service and deletes older ones, to limit the storage cost.
 2. **Choose the versions:** a pull request in `spend-cairn` puts the new version into the Compose file.
-3. **Deploy,** in `spend-cairn`: the server pulls the image versions named in the Compose file on `main`, runs database migrations and restarts. Expect a short interruption. Pressing the button is your approval, so there is no second approval step.
+3. **Deploy,** in `spend-cairn`: the server pulls the image versions named in the Compose file on `main`, runs database migrations and restarts. Expect a short interruption. Pressing the button is your approval, so there is no second approval step. When every check passes, the workflow tags the commit, starting at `v0.1.0` and raising the last number.
 
-The Compose file names exact image versions, so Git records which backend, AI service and settings ran together. **To roll back,** run Deploy with an earlier commit from `main`, which restores all three, as long as ECR still has those images. The database is not rolled back. Each migration must therefore also work with the previous version of the backend.
+The Compose file names exact image versions, so a tag of `spend-cairn` records which backend, AI service and settings ran together. **To roll back,** run Deploy with an earlier tag, which restores all three, as long as ECR still has those images. If one is gone, the deployment stops before anything changes. The database is not rolled back. Each migration must therefore also work with the previous version of the backend.
 
-- **AWS access:** both workflows use short-lived AWS access instead of stored keys, and only from `main`. Release can only store images. Deploy can only start the deployment on our server, through Systems Manager Run Command, because there is no SSH.
+`infra/deploy.sh` does the work on the server: it checks that the commit is on `main`, checks it out, runs `start.sh`, and measures how long the backend did not answer. A failed deployment gets no tag, and there is no automatic rollback.
+
+- **AWS access:** both workflows use short-lived AWS access instead of stored keys, and only from `main`. Release can only store images. Deploy can only run our own Systems Manager document, `spend-cairn-deploy`, on our server, because there is no SSH. The document accepts only a commit's ID.
 - **Downloading images:** the server signs in to ECR with Amazon's credential helper, which uses the server's role. No password is stored and there is no login step.
-- **Public logs:** anyone can read the workflow logs. They must not contain secrets, the server's address or output from the containers.
+- **Public logs:** anyone can read the workflow logs. They must not contain secrets, the server's address or output from the containers. Deploy prints only the lines that the server's scripts mark as their own.
 
 The reasons are in [decision 0003](decisions/0003-release-deployment-and-server.md).
 

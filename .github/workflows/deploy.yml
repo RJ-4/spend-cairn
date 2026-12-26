@@ -1,0 +1,111 @@
+# Puts a version of the app on the server, when the owner presses "Run workflow"
+# (design section 11 and decision 0003).
+name: Deploy
+run-name: Deploy ${{ inputs.tag || 'the newest main' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag to roll back to, such as v0.1.0. Empty deploys the newest main.
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+# One deployment at a time, tagging included.
+concurrency:
+  group: deploy
+
+jobs:
+  deploy:
+    name: Deploy to the server
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # To sign in to AWS without a stored key.
+      id-token: write
+    steps:
+      # AWS also refuses other branches.
+      - name: Refuse any branch but main
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Run Deploy from main. To roll back, give a tag in the field."
+            exit 1
+          fi
+
+      - name: Get the code and its tags
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The tag is passed as a variable, because text put straight into the script
+      # could run as a command.
+      - name: Choose the commit
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          commit=$GITHUB_SHA
+          if [ -n "$TAG" ]; then
+            commit=$(bash .github/scripts/deploy_tags.sh commit "$TAG")
+          fi
+          echo "COMMIT=$commit" >> "$GITHUB_ENV"
+
+      # The role can only run our deploy document. The account number is hidden.
+      - name: Sign in to AWS
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ap-south-1
+          mask-aws-account-id: true
+
+      # "shell: bash" makes a failure before "tee" fail the step.
+      - name: Deploy on the server
+        shell: bash
+        run: bash .github/scripts/run_on_server.sh "$COMMIT" | tee "$RUNNER_TEMP/deploy.log"
+
+      - name: Show what was deployed
+        if: ${{ !cancelled() && env.COMMIT != '' }}
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          {
+            echo "### ${TAG:-Newest main}, commit ${COMMIT:0:7}"
+            git show "$COMMIT:infra/compose.yaml" |
+              grep -oE 'spend-cairn-(api|ai):[0-9]+\.[0-9]+\.[0-9]+' | sed 's/:/ version /; s/^/- /'
+            if [ -f "$RUNNER_TEMP/deploy.log" ]; then
+              sed -n 's/^spend-cairn-deploy: no answer/- The app gave no answer/p' "$RUNNER_TEMP/deploy.log"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Apart from the deployment, so that the job which may write to the repository
+  # has no access to AWS. A rollback makes no tag.
+  tag:
+    name: Tag the version
+    needs: deploy
+    if: ${{ inputs.tag == '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      # To create the tag.
+      contents: write
+    steps:
+      - name: Get the code and its tags
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Tag the commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(bash .github/scripts/deploy_tags.sh next "$GITHUB_SHA")
+          if ! git rev-parse --verify --quiet "refs/tags/$tag" >/dev/null; then
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" \
+              --raw-field ref="refs/tags/$tag" --raw-field sha="$GITHUB_SHA" --silent
+          fi
+          echo "This version is tagged $tag." >> "$GITHUB_STEP_SUMMARY"

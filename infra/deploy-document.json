@@ -1,0 +1,27 @@
+{
+  "schemaVersion": "2.2",
+  "description": "Puts one commit of spend-cairn's main branch on the server (infra/deploy.sh).",
+  "parameters": {
+    "commit": {
+      "type": "String",
+      "description": "The commit's 40 character ID",
+      "allowedPattern": "^[0-9a-f]{40}$"
+    }
+  },
+  "mainSteps": [
+    {
+      "action": "aws:runShellScript",
+      "name": "deploy",
+      "precondition": { "StringEquals": ["platformType", "Linux"] },
+      "inputs": {
+        "timeoutSeconds": "1200",
+        "runCommand": [
+          "set -e",
+          "git -C /opt/spend-cairn fetch --quiet origin main",
+          "script=$(git -C /opt/spend-cairn show origin/main:infra/deploy.sh)",
+          "exec bash -c \"$script\" deploy '{{ commit }}'"
+        ]
+      }
+    }
+  ]
+}

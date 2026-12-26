@@ -14,8 +14,9 @@ This file holds the rules for all four repositories. Each of the other three has
 | `docs/plan.md` | The build order, the current position, and the proof each step needs |
 | `docs/intent.md` | The original idea. The specification and design win where they differ. |
 | `docs/aws-setup.md` | Every AWS setting and how to delete the resources. Change it with every change in the console. |
-| `infra/` | Files for AWS and the server. `server-setup.sh` runs on a new server's first start, and `start.sh` starts the containers of `compose.yaml`, with Caddy set up in `Caddyfile` and the database created by `db-init.sh`. `check-certificate.sh`, run daily by the `spend-cairn-certificate` timer, sends the certificate alert. `scan-ports.ps1` checks from the PC which ports are open. `server-role-policy.json` is what the server may do in AWS, and the `github-release-*` files are who may release and what a release may do. |
+| `infra/` | Files for AWS and the server. `server-setup.sh` runs on a new server's first start, `start.sh` starts the containers of `compose.yaml`, with Caddy set up in `Caddyfile` and the database created by `db-init.sh`, and `deploy.sh` puts a commit of `main` on the server, run through the Systems Manager document `deploy-document.json`. `check-certificate.sh`, run daily by the `spend-cairn-certificate` timer, sends the certificate alert. `scan-ports.ps1` checks from the PC which ports are open. `server-role-policy.json` is what the server may do in AWS, and the `github-release-*` and `github-deploy-*` files are who may release or deploy, and what each may do. |
 | `infra/aws_check/` | Read-only check of the AWS settings, run in CloudShell. Layers: `check.py` (output), `rules.py`, `client.py` (AWS). |
+| `.github/` | CI, the pull request title check, and the Deploy workflow with its tested scripts in `scripts/` |
 | `designs/final/` | The chosen look of the app. The other folders in `designs/` are earlier options. |
 | `spend-cairn-api/`, `spend-cairn-android/`, `spend-cairn-ai/` | Separate Git repositories, cloned here and ignored by this one. Run Git commands inside the right folder. |
 
@@ -77,7 +78,8 @@ CI runs what is below, and Semgrep and Trivy. Run these in `infra/aws_check`:
 Run these in this folder:
 
 ```
-uvx --from shellcheck-py==0.11.0.1 shellcheck infra/server-setup.sh infra/start.sh infra/db-init.sh infra/check-certificate.sh
+bash .github/scripts/test_deploy_scripts.sh
+uvx --from shellcheck-py==0.11.0.1 shellcheck infra/server-setup.sh infra/start.sh infra/db-init.sh infra/check-certificate.sh infra/deploy.sh .github/scripts/deploy_tags.sh .github/scripts/run_on_server.sh .github/scripts/test_deploy_scripts.sh
 uvx semgrep@1.190.0 scan --config p/default --metrics=off --strict
 gitleaks git --redact --no-banner --verbose .
 ```
@@ -87,6 +89,9 @@ gitleaks git --redact --no-banner --verbose .
 - The shell and PowerShell scripts in `infra/` have no automated test and no coverage, because they install, start or scan the server. They are proven by running them.
 - CI checks `compose.yaml` and `Caddyfile` without starting anything. Only the server shows that the containers work.
 - What a script prints on the server is copied into chats, so hide account numbers and addresses, also in Docker's errors and logs.
+- The public Deploy log shows every line that starts with `spend-cairn-start: ` or `spend-cairn-deploy: `. Such a line never holds a value read from the server or from an error.
+- A rollback runs the old `start.sh`, `compose.yaml` and `Caddyfile` with the newest `deploy.sh`. A change to what passes between them must still work with every tag.
+- A change to `deploy-document.json` needs a new default version in the console (setup guide section 13).
 - The server's sign-in to ECR is set up in `/root/.docker`, so a script that runs Docker there sets `HOME=/root`.
 - Above each shell function, a comment gives its purpose, parameters, what it returns and when it fails.
 - The owner creates AWS resources and secrets in the console, so give console steps, not CloudShell commands.
