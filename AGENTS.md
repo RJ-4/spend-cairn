@@ -85,6 +85,7 @@ gitleaks git --redact --no-banner --verbose .
 
 - `infra/server-setup.sh` has no automated test and no coverage, because it installs software on a new server. It is proven by running it there.
 - Above each shell function, a comment gives its purpose, parameters, what it returns and when it fails.
+- With every command for the owner, say where it runs: CloudShell or the server's Session Manager window. They look alike, and the check script was once run on the server.
 - Python follows the docstring rule in `spend-cairn-ai/AGENTS.md`.
 - The check script must keep working with CloudShell's own Python and boto3, and print nothing it read from the account, because the owner copies the output into chats.
 - A new rule in `rules.py` needs made-up data in `tests/samples.py`. `test_client.py` passes it through botocore's Stubber, which catches names that AWS's API does not have.

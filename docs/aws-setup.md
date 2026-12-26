@@ -138,7 +138,7 @@ Copy only these lines when you report. The rest of the log contains the server's
 
 ## 8. Check the settings
 
-The script reads the settings and changes nothing. Open **CloudShell** (the terminal icon at the top of the console), with Mumbai selected, and run:
+The script reads the settings and changes nothing. Open **CloudShell** (the terminal icon at the top of the console), with Mumbai selected. Do not use the server's Session Manager window: you cannot write in the folder it starts in, and the server's role may not read these settings. Run:
 
 ```
 git clone https://github.com/RJ-4/spend-cairn.git
