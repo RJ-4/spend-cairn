@@ -531,8 +531,8 @@ In all four repositories, Gitleaks checks the full history for secrets. This run
 
 In `spend-cairn-api`, `spend-cairn-android` and `spend-cairn-ai`, each for its own code:
 1. Build, run all tests and publish a test report. The Android UI tests run on an emulator that Gradle creates.
-2. Scan: Semgrep (code), Trivy (dependencies and images). Critical or high findings stop the build. For Semgrep, `ERROR` counts as high. Trivy checks the libraries that the programs and their tests run with, not those of the build tools.
-3. For the backend and AI service only: build the server image and scan it. It is not stored.
+2. Scan: Semgrep (code), Trivy (dependencies and images). Critical or high findings stop the build. In a server image, only those that have a fix do, and the others are listed in the run ([decision 0007](decisions/0007-image-findings-without-a-fix.md)). For Semgrep, `ERROR` counts as high. Trivy checks the libraries that the programs and their tests run with, not those of the build tools.
+3. For the backend and AI service only: build the ARM server image on an ARM machine, start it, call its health endpoint and scan it. It is not stored.
 
 In `spend-cairn`, the pipeline runs ShellCheck on the server's scripts, the tests of the AWS check script with their coverage, Semgrep, Trivy on its Python packages, and the secret check. The AWS settings are not in files that Trivy could scan, and its standard checks do not cover Compose files. The script checks the AWS settings instead (see "AWS resources" below).
 

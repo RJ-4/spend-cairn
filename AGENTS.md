@@ -54,6 +54,7 @@ Build only what the specification or the owner asks for. Suggest extras instead 
 - **The repositories are public.** Never add passwords, keys, the server's address, backups, or real names, email addresses or expenses. Use made-up test data.
 - **Local secret files** (`application-local.yml`, and `.env` files such as `.env.local`) hold real passwords and keys. Never open, print, copy or commit them. The `.example` files are safe.
 - **Semgrep:** do not use `--severity` to choose what fails a build. It offers no `HIGH` or `CRITICAL`, and choosing `ERROR` hides rules marked with them. Check the levels in a separate step, and scan with `--strict`, because Semgrep otherwise passes when it cannot parse a file or a rule times out. Follow `spend-cairn-ai/.github/workflows/ci.yml`.
+- **Image scan fails:** take a newer base image if one has the fix. If none does, upgrade only that package in the `Dockerfile`, naming the flaw, or remove what the service does not use. GitHub shows job logs only to signed-in users, so repeat the scan on the PC, without Docker: `trivy image --image-src remote --platform linux/arm64 --ignore-unfixed <base image>`.
 - **Logs** never contain personal data, expenses or chats (SEC-6).
 - **Money** is stored and calculated as whole paise, never as floating-point numbers.
 - **The backend decides.** It holds the rules and calculates every total. The app and the AI service do not.
