@@ -28,7 +28,7 @@ services:
     networks: [web]
 
   api:
-    image: ${REGISTRY:?}/spend-cairn-api:0.1.1
+    image: ${REGISTRY:?}/spend-cairn-api:0.1.2
     restart: unless-stopped
     mem_limit: 700m
     environment:
@@ -42,7 +42,7 @@ services:
     networks: [web, database, ai]
 
   ai:
-    image: ${REGISTRY:?}/spend-cairn-ai:0.1.1
+    image: ${REGISTRY:?}/spend-cairn-ai:0.1.2
     restart: unless-stopped
     mem_limit: 400m
     # Not on the database network, so it cannot reach PostgreSQL.
