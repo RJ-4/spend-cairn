@@ -19,6 +19,7 @@ There is one plan for all four repositories, because most phases touch more than
 - **Update "Current position" whenever work stops,** also before anything is merged: what is done, on which branches, and what comes next. A new session starts from it, and first checks it against the merged and open pull requests, because the owner may merge after a session has stopped.
 - **Use a new conversation for each step,** so that each one stays short. "Continue with step 1.1" is enough to start it. Before it ends, everything the next one needs must be in the repositories. Private details, such as the server address, stay on the owner's PC or in AWS.
 - **Update this plan in the same round of pull requests as the work,** written as it should read after merging: ticks, links and "Current position". For work in another repository, open a companion pull request in `shared`. The owner merges it last. If review changes the work, change it too.
+- **Issues show how the work went,** and this plan says what to build ([decision 0006](decisions/0006-track-changes-as-github-issues.md)). Each phase has an epic, and each change has an issue below it. A closed issue means merged, not proven.
 - **Tick a step** only when its proof was shown. Add links to its pull requests after the step. Merging the plan's pull request confirms the step is done.
 - **A phase ends** when all its steps are ticked, the owner has done the phase check, and the owner approves. The next phase starts after that.
 - If a step turns out to be wrong or too large, change this plan first.
