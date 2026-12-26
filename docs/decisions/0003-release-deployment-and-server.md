@@ -60,6 +60,18 @@ Putting the new version into the Compose file stays a pull request made by hand.
 - It is one small package. The AWS CLI is a large extra tool.
 - The price: it is in Ubuntu's `universe` section, where security fixes are not guaranteed without Ubuntu Pro. It is set up for our registry only.
 
+## How the server reads secrets
+
+*Added on 26 December 2026.*
+
+**Problem:** the server must read the database password from Parameter Store when it starts the containers, and from step 1.3 also send alerts through SNS.
+
+**Options:** AWS's command line tool, `curl` with its own signing of the requests, or a Python program with AWS's library.
+
+**Decision:** the command line tool, from AWS's official snap. The owner agreed.
+- Each task is one readable command, and it uses the server's role.
+- The price: it is a large extra tool, which is why it was not used for the ECR sign-in above. The snap updates itself, so its version is not fixed.
+
 ## Where the Terraform state is kept
 
 **No longer valid:** [decision 0005](0005-aws-console-instead-of-terraform.md) removed Terraform, so there is no state to keep.

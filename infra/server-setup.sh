@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Sets up a new SpendCairn server with Ubuntu 26.04 LTS on ARM: AWS's agent,
-# swap space, Docker and its sign-in to ECR. EC2 runs this file once, as root,
-# on the first start (see docs/aws-setup.md). Running it again is safe.
+# swap space, Docker, its sign-in to ECR and AWS's command line tool. EC2 runs
+# this file once, as root, on the first start (see docs/aws-setup.md). Running
+# it again is safe.
 #
 # Parameters: none.
 # Returns: exit status 0 when everything is in place.
@@ -140,7 +141,19 @@ print(facts["accountId"] + ".dkr.ecr." + facts["region"] + ".amazonaws.com")
   say "ECR sign-in: ready"
 }
 
-# Runs the four parts and prints what is now on the server. The agent comes
+# Installs AWS's command line tool from its official snap. start.sh uses it to
+# read the secrets in Parameter Store. The channel is named, because the snap's
+# default one can hold version 1. The snap updates itself.
+# Parameters: none.
+# Returns: 0. Fails: when the tool cannot be installed or does not start.
+install_aws_cli() {
+  if ! snap list aws-cli >/dev/null 2>&1; then
+    snap install aws-cli --classic --channel=v2/stable
+  fi
+  say "$(/snap/bin/aws --version)"
+}
+
+# Runs the five parts and prints what is now on the server. The agent comes
 # first, so that the server can be opened even if a later part fails.
 # Parameters: none.
 # Returns: 0. Fails: when any part fails.
@@ -150,6 +163,7 @@ main() {
   add_swap
   install_docker
   add_ecr_sign_in
+  install_aws_cli
 
   say "$(docker --version)"
   say "$(docker compose version)"

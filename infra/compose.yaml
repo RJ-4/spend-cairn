@@ -1,0 +1,84 @@
+# Everything that runs on the server (docs/technical-design.md section 2). Start it with
+# start.sh, which reads the three values that are never in Git:
+#   REGISTRY           the address of our image storage, which holds the account number
+#   SERVER_ADDRESS     the server's public IP address
+#   DB_OWNER_PASSWORD  from Parameter Store
+#
+# The memory limits are those of design section 1.2.
+
+name: spend-cairn
+
+services:
+  # HTTPS. The only part that can be reached from outside.
+  caddy:
+    # The digest fixes the exact image. Change it together with the version.
+    image: caddy:2.11.9@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
+    restart: unless-stopped
+    mem_limit: 64m
+    ports:
+      - "443:443"
+    environment:
+      SERVER_ADDRESS: ${SERVER_ADDRESS:?}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # The certificate and its key. They must survive a new container, because Let's
+      # Encrypt limits how often a certificate can be asked for.
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [web]
+
+  api:
+    image: ${REGISTRY:?}/spend-cairn-api:0.1.1
+    restart: unless-stopped
+    mem_limit: 700m
+    environment:
+      JAVA_TOOL_OPTIONS: -Xmx320m
+      SPENDCAIRN_DB_URL: jdbc:postgresql://db:5432/spendcairn
+      SPENDCAIRN_DB_USER: sc_owner
+      SPENDCAIRN_DB_PASSWORD: ${DB_OWNER_PASSWORD:?}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [web, database, ai]
+
+  ai:
+    image: ${REGISTRY:?}/spend-cairn-ai:0.1.1
+    restart: unless-stopped
+    mem_limit: 400m
+    # Not on the database network, so it cannot reach PostgreSQL.
+    networks: [ai]
+
+  db:
+    # The same image as in spend-cairn-api's CI.
+    image: postgres:19@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      POSTGRES_USER: sc_owner
+      POSTGRES_DB: spendcairn
+      # Read only when the database is first created.
+      POSTGRES_PASSWORD: ${DB_OWNER_PASSWORD:?}
+    volumes:
+      # From PostgreSQL 18 on, the data is in a folder of the major version below this one.
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      # Over the network only, because the first setup also answers locally.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "sc_owner", "-d", "spendcairn"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+    networks: [database]
+
+networks:
+  # Caddy to the backend. Caddy also uses it to reach Let's Encrypt.
+  web:
+  # The backend to PostgreSQL. "internal" means no way in or out.
+  database:
+    internal: true
+  # The backend and the AI service. From R3 the AI service calls out over it.
+  ai:
+
+volumes:
+  caddy-data:
+  caddy-config:
+  db-data:

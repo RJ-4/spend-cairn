@@ -79,7 +79,7 @@ The role is what the server may do in AWS. It gets no stored keys.
 
 The policy lets the server download our images and read our secrets. The `*` in its two addresses stands for the account number, so that it does not appear in the repository.
 
-**Secrets** will be kept in **Parameter Store**, under `/spend-cairn/`. There is nothing to create yet: step 1.3 adds the first ones.
+**Secrets** are kept in **Parameter Store**, under `/spend-cairn/`. Section 9 creates them.
 
 `AmazonSSMManagedInstanceCore` also lets the server read **every** parameter in this account. Keep nothing there that the server must not see.
 
@@ -124,7 +124,7 @@ Open **Advanced details**:
 | Metadata accessible | Enabled | |
 | Metadata version | **V2 only (token required)** | The older version is easier to misuse |
 | Metadata response hop limit | **1** | Containers then cannot use the server's role |
-| User data | **Choose file:** [`infra/server-setup.sh`](../infra/server-setup.sh) from your copy of this repository | It installs AWS's agent if missing, swap, Docker and Docker's sign-in to ECR |
+| User data | **Choose file:** [`infra/server-setup.sh`](../infra/server-setup.sh) from your copy of this repository | It installs AWS's agent if missing, swap, Docker, Docker's sign-in to ECR and AWS's command line tool |
 
 Launch the instance.
 
@@ -194,21 +194,74 @@ Only the `main` branch of `spend-cairn-api` and of `spend-cairn-ai` may use the 
 
 The ARN contains your account number, so copy it nowhere else.
 
-## 9. Try the released images
+## 9. Database passwords
 
-This shows that the server can download a release from ECR and start it. It needs a release of both services (section 8), and is used until the Compose file of step 1.3 takes over.
+The database has two accounts ([design 3.1](technical-design.md#31-keeping-users-data-separate)). Their passwords are kept in Parameter Store, and are created by hand so that they are never in Git or a chat.
 
-In the server's **Session Manager window**, give the backend's version and then the AI service's:
+Make two different passwords of at least 32 letters and digits, for example with a password manager. Then, in **Systems Manager → Parameter Store → Create parameter**, once for each:
+
+| Setting | Value | Reason |
+|---|---|---|
+| Name | `/spend-cairn/db-owner-password`, then `/spend-cairn/db-app-password` | The first is read by `start.sh`. The second is for the account that step 2.1 creates. |
+| Tier | **Standard** | Free |
+| Type | **SecureString** | Stored encrypted |
+| KMS key source and ID | My current account, `alias/aws/ssm` | AWS's own key, which is free |
+| Value | The password | |
+| Tags | The `project` tag | |
+
+PostgreSQL takes the password only when the database is first created. Changing the parameter later does not change the database's password, so change both together.
+
+## 10. Alert topic
+
+The server's alerts go to an email address through a topic.
+
+**Simple Notification Service → Topics → Create topic**
+
+| Setting | Value | Reason |
+|---|---|---|
+| Type | **Standard** | Only Standard topics can send email |
+| Name | `spend-cairn-alerts` | |
+| Tags | The `project` tag | |
+
+Then, on the topic's page, **Create subscription**: protocol **Email**, endpoint your email address. Open the email from AWS and choose **Confirm subscription**. Without that, no alert arrives.
+
+Nothing publishes to the topic yet. The certificate check, the second half of step 1.3, will.
+
+## 11. Start the app
+
+This needs a release of both services (section 8) and the passwords (section 9). The server keeps a copy of this repository, and [`infra/start.sh`](../infra/start.sh) starts the containers of [`infra/compose.yaml`](../infra/compose.yaml) from it: Caddy, the backend, the AI service and PostgreSQL.
+
+A server that was set up before the setup installed AWS's command line tool needs that first: [run the setup again](#run-the-setup-again).
+
+The first time, in the server's **Session Manager window**:
 
 ```
-cd ~
-curl -fsSLO https://raw.githubusercontent.com/RJ-4/spend-cairn/main/infra/try-images.sh
-sudo bash try-images.sh 0.1.1 0.1.1
+sudo git clone https://github.com/RJ-4/spend-cairn.git /opt/spend-cairn
+sudo bash /opt/spend-cairn/infra/start.sh
 ```
 
-[The script](../infra/try-images.sh) starts both services beside a temporary, empty PostgreSQL, checks their health and removes the containers again. Nothing can be reached from outside. It worked if the last line is `spend-cairn-try: both images started`. It prints no account number and no address, so you can copy all of it into a report.
+Later, to take over a change from `main`:
 
-## 10. Check the settings
+```
+sudo git -C /opt/spend-cairn pull
+sudo bash /opt/spend-cairn/infra/start.sh
+```
+
+It worked if the last line is `spend-cairn-start: everything is running`, after four lines with `PASS`. It prints no account number, address or password, so you can copy all of it into a report. The containers start again by themselves after a restart of the server.
+
+Caddy asks Let's Encrypt for the certificate on the first start, over port 443, and renews it by itself. It is kept in a Docker volume. Do not delete the volumes: one holds the database.
+
+## 12. Scan the ports
+
+This shows from outside that only port 443 is open (SEC-4). Run it on **your own PC**, in the folder of this repository, after section 11:
+
+```
+powershell -ExecutionPolicy Bypass -File infra\scan-ports.ps1
+```
+
+It asks for the address: give the Elastic IP, from **EC2 → Elastic IPs**. It tries all TCP ports, which takes several minutes, and ends with `PASS: only port 443 is open.` The output does not contain the address. [The script](../infra/scan-ports.ps1) must not be changed to hold it.
+
+## 13. Check the settings
 
 The script reads the settings and changes nothing. Open **CloudShell** (the terminal icon at the top of the console), with Mumbai selected. Do not use the server's Session Manager window: you cannot write in the folder it starts in, and the server's role may not read these settings. Run:
 
@@ -236,6 +289,7 @@ First download a final backup, once there is data. Then, in Mumbai, in this orde
 - [ ] **IAM identity provider:** delete `token.actions.githubusercontent.com`, unless something else in the account uses it.
 - [ ] **GitHub secrets:** delete `AWS_ROLE_ARN` in `spend-cairn-api` and `spend-cairn-ai`.
 - [ ] **Parameter Store:** delete everything under `/spend-cairn/`.
+- [ ] **SNS:** delete the topic `spend-cairn-alerts` and its subscription.
 - [ ] **Tag Editor** (in Resource Groups): a search in all regions for `project` = `spend-cairn` finds nothing.
 - [ ] **Next month's bill** shows no new cost. Then delete the budget.
 
