@@ -295,6 +295,22 @@ class AwsAccount:
         response = self._iam.get_role_policy(RoleName=role_name, PolicyName=policy_name)
         return response["PolicyDocument"]
 
+    def oidc_audiences(self, arn):
+        """Reads who an identity provider may issue sign-ins for.
+
+        Args:
+            arn: The provider's ARN.
+
+        Returns:
+            A list of audiences.
+
+        Raises:
+            ClientError, BotoCoreError: See the class. A missing provider is a
+                ClientError.
+        """
+        response = self._iam.get_open_id_connect_provider(OpenIDConnectProviderArn=arn)
+        return response["ClientIDList"]
+
     def budget(self, name):
         """Reads a budget.
 

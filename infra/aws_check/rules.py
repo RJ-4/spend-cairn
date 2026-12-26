@@ -21,6 +21,10 @@ DISK_GIB = 20
 REPOSITORIES = ("spend-cairn-api", "spend-cairn-ai")
 KEPT_IMAGES = 5
 AGENT_POLICY = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+RELEASE_ROLE = "spend-cairn-release"
+# GitHub's identity provider, as the end of its ARN, and who its sign-ins are for.
+GITHUB_PROVIDER = ":oidc-provider/token.actions.githubusercontent.com"
+AWS_AUDIENCE = "sts.amazonaws.com"
 BUDGET_NAME = "spend-cairn-monthly"
 BUDGET_USD = 29
 ALERT_PERCENTAGES = (50, 80, 100)
@@ -30,12 +34,12 @@ class Missing(Exception):
     """What a check needs does not exist, so it cannot look any further."""
 
 
-def check_server(aws, expected_policy):
+def check_server(aws, policies):
     """Checks the server's own settings (SEC-5).
 
     Args:
         aws: The AWS account to read.
-        expected_policy: Not used.
+        policies: Not used.
 
     Returns:
         A list of problems.
@@ -77,12 +81,12 @@ def check_server(aws, expected_policy):
     )
 
 
-def check_disk(aws, expected_policy):
+def check_disk(aws, policies):
     """Checks the server's disk (SEC-5).
 
     Args:
         aws: The AWS account to read.
-        expected_policy: Not used.
+        policies: Not used.
 
     Returns:
         A list of problems.
@@ -109,12 +113,12 @@ def check_disk(aws, expected_policy):
     )
 
 
-def check_firewall(aws, expected_policy):
+def check_firewall(aws, policies):
     """Checks that only port 443 is open (SEC-4).
 
     Args:
         aws: The AWS account to read.
-        expected_policy: Not used.
+        policies: Not used.
 
     Returns:
         A list of problems.
@@ -142,12 +146,12 @@ def check_firewall(aws, expected_policy):
     )
 
 
-def check_address(aws, expected_policy):
+def check_address(aws, policies):
     """Checks that the server has a reserved address.
 
     Args:
         aws: The AWS account to read.
-        expected_policy: Not used.
+        policies: Not used.
 
     Returns:
         A list of problems.
@@ -164,12 +168,12 @@ def check_address(aws, expected_policy):
     )
 
 
-def check_agent(aws, expected_policy):
+def check_agent(aws, policies):
     """Checks that AWS's agent is connected, so that the server can be opened.
 
     Args:
         aws: The AWS account to read.
-        expected_policy: Not used.
+        policies: Not used.
 
     Returns:
         A list of problems.
@@ -189,12 +193,12 @@ def check_agent(aws, expected_policy):
     )
 
 
-def check_images(aws, expected_policy):
+def check_images(aws, policies):
     """Checks both image repositories: private, and only the newest images are kept.
 
     Args:
         aws: The AWS account to read.
-        expected_policy: Not used.
+        policies: Not used.
 
     Returns:
         A list of problems.
@@ -225,12 +229,12 @@ def check_images(aws, expected_policy):
     return problems
 
 
-def check_role(aws, expected_policy):
+def check_role(aws, policies):
     """Checks that the server's role allows what the guide says and no more.
 
     Args:
         aws: The AWS account to read.
-        expected_policy: The inline policy the role must have, as a dict.
+        policies: The expected policies. "server" is the inline policy the role must have.
 
     Returns:
         A list of problems.
@@ -242,7 +246,7 @@ def check_role(aws, expected_policy):
     role = aws.role(SERVER_NAME)
     names = aws.inline_policies(SERVER_NAME)
     policy_matches = names == [SERVER_NAME] and (
-        aws.inline_policy(SERVER_NAME, SERVER_NAME) == expected_policy
+        aws.inline_policy(SERVER_NAME, SERVER_NAME) == policies["server"]
     )
 
     return _problems(
@@ -256,12 +260,52 @@ def check_role(aws, expected_policy):
     )
 
 
-def check_budget(aws, expected_policy):
+def check_release_role(aws, policies):
+    """Checks that only our releases can sign in, and can only store images.
+
+    Args:
+        aws: The AWS account to read.
+        policies: The expected policies. "release" is the role's inline policy, and
+            "release_trust" says who may use the role.
+
+    Returns:
+        A list of problems.
+
+    Raises:
+        ClientError: The role or the identity provider does not exist, or AWS
+            refused a call.
+        BotoCoreError: AWS could not be reached.
+    """
+    role = aws.role(RELEASE_ROLE)
+    trust = role["AssumeRolePolicyDocument"]
+    names = aws.inline_policies(RELEASE_ROLE)
+    policy_matches = names == [RELEASE_ROLE] and (
+        aws.inline_policy(RELEASE_ROLE, RELEASE_ROLE) == policies["release"]
+    )
+    provider = _github_provider(trust)
+    trust_matches = provider is not None and (
+        _conditions(trust) == _conditions(policies["release_trust"])
+    )
+
+    return _problems(
+        (trust_matches, "the trust policy differs from infra/github-release-trust-policy.json"),
+        (aws.attached_policies(RELEASE_ROLE) == [], "it has attached policies"),
+        (policy_matches, "the inline policy differs from infra/github-release-role-policy.json"),
+        # Without our trust policy there is no provider to read, and that is reported above.
+        (
+            provider is None or AWS_AUDIENCE in aws.oidc_audiences(provider),
+            f"GitHub's identity provider does not have the audience {AWS_AUDIENCE}",
+        ),
+        (_tagged(role.get("Tags")), "the role does not have the tag"),
+    )
+
+
+def check_budget(aws, policies):
     """Checks the budget and its three email alerts.
 
     Args:
         aws: The AWS account to read.
-        expected_policy: Not used.
+        policies: Not used.
 
     Returns:
         A list of problems.
@@ -309,6 +353,7 @@ CHECKS = (
     ("Disk", check_disk),
     ("Reserved address", check_address),
     ("AWS agent", check_agent),
+    ("GitHub's role for releases", check_release_role),
 )
 
 
@@ -382,6 +427,57 @@ def _is_https_from_anywhere(rule):
         and not rule.get("PrefixListIds")
         and not rule.get("UserIdGroupPairs")
     )
+
+
+def _github_provider(trust_policy):
+    """Finds GitHub's identity provider in a trust policy that lets only it sign in.
+
+    Args:
+        trust_policy: The role's AssumeRolePolicyDocument.
+
+    Returns:
+        The provider's ARN, or None if the policy has not exactly one statement that
+        allows signing in through GitHub's provider and nothing else.
+
+    Raises:
+        Nothing.
+    """
+    statements = trust_policy.get("Statement", [])
+    if len(statements) != 1:
+        return None
+    statement = statements[0]
+    principal = statement.get("Principal", {})
+    if not (
+        statement.get("Effect") == "Allow"
+        and statement.get("Action") == "sts:AssumeRoleWithWebIdentity"
+        and list(principal) == ["Federated"]
+        and str(principal["Federated"]).endswith(GITHUB_PROVIDER)
+    ):
+        return None
+    return principal["Federated"]
+
+
+def _conditions(trust_policy):
+    """Makes a trust policy's conditions comparable.
+
+    AWS may write one value as text or as a list, and a list in any order.
+
+    Args:
+        trust_policy: A trust policy with one statement.
+
+    Returns:
+        A dict of operators, each with a dict of keys and their sets of values.
+
+    Raises:
+        KeyError, IndexError: The policy has no statement.
+    """
+    return {
+        operator: {
+            key: set(value) if isinstance(value, list) else {value}
+            for key, value in values.items()
+        }
+        for operator, values in trust_policy["Statement"][0].get("Condition", {}).items()
+    }
 
 
 def _keeps_newest_images(policy_text):

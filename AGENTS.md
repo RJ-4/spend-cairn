@@ -14,7 +14,7 @@ This file holds the rules for all four repositories. Each of the other three has
 | `docs/plan.md` | The build order, the current position, and the proof each step needs |
 | `docs/intent.md` | The original idea. The specification and design win where they differ. |
 | `docs/aws-setup.md` | Every AWS setting and how to delete the resources. Change it with every change in the console. |
-| `infra/` | Files for AWS and the server. `server-setup.sh` runs on a new server's first start. `server-role-policy.json` is what the server may do in AWS. |
+| `infra/` | Files for AWS and the server. `server-setup.sh` runs on a new server's first start. `server-role-policy.json` is what the server may do in AWS, and the `github-release-*` files are who may release and what a release may do. |
 | `infra/aws_check/` | Read-only check of the AWS settings, run in CloudShell. Layers: `check.py` (output), `rules.py`, `client.py` (AWS). |
 | `designs/final/` | The chosen look of the app. The other folders in `designs/` are earlier options. |
 | `spend-cairn-api/`, `spend-cairn-android/`, `spend-cairn-ai/` | Separate Git repositories, cloned here and ignored by this one. Run Git commands inside the right folder. |

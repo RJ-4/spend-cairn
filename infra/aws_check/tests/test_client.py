@@ -263,6 +263,29 @@ def test_role_and_its_policies_are_read(stubbed):
     assert aws.inline_policy(name, name) == samples.policy()
 
 
+def test_identity_providers_audiences_are_read(stubbed):
+    """The list of audiences is taken from the provider.
+
+    Args:
+        stubbed: The account and its Stubbers.
+
+    Returns:
+        None.
+
+    Raises:
+        AssertionError: The test fails.
+    """
+    aws, stubbers = stubbed
+    arn = f"arn:aws:iam::{samples.ACCOUNT_ID}:oidc-provider/token.actions.githubusercontent.com"
+    stubbers["iam"].add_response(
+        "get_open_id_connect_provider",
+        {"ClientIDList": ["sts.amazonaws.com"]},
+        {"OpenIDConnectProviderArn": arn},
+    )
+
+    assert aws.oidc_audiences(arn) == ["sts.amazonaws.com"]
+
+
 def test_budget_alerts_say_only_whether_an_email_is_set(stubbed):
     """The email address is not passed on.
 
@@ -295,7 +318,7 @@ def test_budget_alerts_say_only_whether_an_email_is_set(stubbed):
     assert aws.budget_alerts("spend-cairn-monthly") == [(notification, True)]
 
 
-def test_main_uses_the_policy_file_and_reports_refused_calls():
+def test_main_uses_the_policy_files_and_reports_refused_calls():
     """With every call refused, every check fails and the run ends with 1.
 
     Returns:
@@ -359,5 +382,5 @@ def test_main_uses_the_policy_file_and_reports_refused_calls():
     lines = []
 
     assert check.main(Refusing(), lines.append) == 1
-    assert lines[-1] == "8 checks, 8 failed"
+    assert lines[-1] == "9 checks, 9 failed"
     assert "        AWS could not answer: UnauthorizedOperation" in lines
