@@ -10,7 +10,7 @@ It is a non-commercial hobby project: an Android app shared directly with a few 
 
 | Repository | Contents |
 |---|---|
-| **spend-cairn** (this one) | Shared documents, and later the server setup |
+| **spend-cairn** (this one) | Shared documents and the server setup |
 | [spend-cairn-api](https://github.com/RJ-4/spend-cairn-api) | Backend: Java, Spring Boot, PostgreSQL |
 | [spend-cairn-android](https://github.com/RJ-4/spend-cairn-android) | Android app: Kotlin, Jetpack Compose |
 | [spend-cairn-ai](https://github.com/RJ-4/spend-cairn-ai) | AI service: Python, FastAPI, LangGraph |
@@ -24,6 +24,7 @@ The app talks only to the backend. The backend holds all the rules and data, and
 | [Specification](docs/spec.md) | What must the app do? |
 | [Technical design](docs/technical-design.md) | How is it built, deployed and tested? |
 | [Build plan](docs/plan.md) | In what order is it built, how is each step proven, and how far is it? |
+| [AWS setup](docs/aws-setup.md) | How are the AWS resources created and deleted? |
 | [Intent](docs/intent.md) | Why does it exist? This is the original document. The specification and design win where they differ. |
 
 ## Getting the code

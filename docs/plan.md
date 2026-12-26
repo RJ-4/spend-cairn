@@ -2,7 +2,7 @@
 
 *Last updated: 25 December 2026.*
 
-**Current position:** Phase 0 is complete, and the owner has done its phase check. Next is step 1.1, which has not started. It begins with the setup guide for AWS.
+**Current position:** Phase 0 is complete. Step 1.1 has started: the [setup guide](aws-setup.md) and the server's start script are written, and the script has not yet run on a server. The owner has confirmed a separate admin user with MFA, and no free tier. Next: the check script with its tests, in its own pull request. The owner can follow the guide meanwhile.
 
 - AWS is set up by hand in the console, without Terraform ([decision 0005](decisions/0005-aws-console-instead-of-terraform.md)). Phase 1 lists what the owner and the agent each do.
 - Releases and deployments follow [decision 0003](decisions/0003-release-deployment-and-server.md).
