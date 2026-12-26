@@ -37,6 +37,29 @@ Putting the new version into the Compose file stays a pull request made by hand.
 - Docker's official packages for Ubuntu include Docker Compose. Amazon Linux needs a manual installation.
 - Checked in step 1.1: AWS's agent comes preinstalled on 26.04, as a snap. The start script still installs it if it is ever missing.
 
+## Who can start a release or a deployment
+
+*Added on 26 December 2026.*
+
+**Problem:** the repositories are public, and only the owner should be able to release or deploy.
+
+**Options:** rely on GitHub's rule that only people with write access can run a workflow, check the user name in the workflow, or ask for the owner's approval through a GitHub environment.
+
+**Decision:** rely on the write access, which only the owner has. A name check in the workflow would not stop a collaborator, who could merge its removal. Before anyone is added as a collaborator, put both workflows behind an environment that needs the owner's approval, and let AWS trust only that environment.
+
+## How the server signs in to ECR
+
+*Added on 26 December 2026.*
+
+**Problem:** the server must download private images, and should not store a password.
+
+**Options:** Amazon's ECR credential helper from Ubuntu's packages, or the AWS CLI with `docker login` before each download.
+
+**Decision:** the credential helper.
+- Docker asks it when it needs to sign in, and it uses the server's role. There is no login step, also later in Deploy.
+- It is one small package. The AWS CLI is a large extra tool.
+- The price: it is in Ubuntu's `universe` section, where security fixes are not guaranteed without Ubuntu Pro. It is set up for our registry only.
+
 ## Where the Terraform state is kept
 
 **No longer valid:** [decision 0005](0005-aws-console-instead-of-terraform.md) removed Terraform, so there is no state to keep.

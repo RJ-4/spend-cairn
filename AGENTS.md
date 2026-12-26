@@ -14,7 +14,7 @@ This file holds the rules for all four repositories. Each of the other three has
 | `docs/plan.md` | The build order, the current position, and the proof each step needs |
 | `docs/intent.md` | The original idea. The specification and design win where they differ. |
 | `docs/aws-setup.md` | Every AWS setting and how to delete the resources. Change it with every change in the console. |
-| `infra/` | Files for AWS and the server. `server-setup.sh` runs on a new server's first start. `server-role-policy.json` is what the server may do in AWS, and the `github-release-*` files are who may release and what a release may do. |
+| `infra/` | Files for AWS and the server. `server-setup.sh` runs on a new server's first start, and `try-images.sh` shows that released images start there. `server-role-policy.json` is what the server may do in AWS, and the `github-release-*` files are who may release and what a release may do. |
 | `infra/aws_check/` | Read-only check of the AWS settings, run in CloudShell. Layers: `check.py` (output), `rules.py`, `client.py` (AWS). |
 | `designs/final/` | The chosen look of the app. The other folders in `designs/` are earlier options. |
 | `spend-cairn-api/`, `spend-cairn-android/`, `spend-cairn-ai/` | Separate Git repositories, cloned here and ignored by this one. Run Git commands inside the right folder. |
@@ -77,14 +77,15 @@ CI runs what is below, and Semgrep and Trivy. Run these in `infra/aws_check`:
 Run these in this folder:
 
 ```
-uvx --from shellcheck-py==0.11.0.1 shellcheck infra/server-setup.sh
+uvx --from shellcheck-py==0.11.0.1 shellcheck infra/server-setup.sh infra/try-images.sh
 uvx semgrep@1.190.0 scan --config p/default --metrics=off --strict
 gitleaks git --redact --no-banner --verbose .
 ```
 
 ## Code in this repository
 
-- `infra/server-setup.sh` has no automated test and no coverage, because it installs software on a new server. It is proven by running it there.
+- The shell scripts in `infra/` have no automated test and no coverage, because they install and start software on the server. They are proven by running them there.
+- What a script prints on the server is copied into chats, so hide account numbers and addresses, also in Docker's errors and logs.
 - Above each shell function, a comment gives its purpose, parameters, what it returns and when it fails.
 - With every command for the owner, say where it runs: CloudShell or the server's Session Manager window. They look alike, and the check script was once run on the server.
 - Python follows the docstring rule in `spend-cairn-ai/AGENTS.md`.
