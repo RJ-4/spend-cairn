@@ -39,7 +39,7 @@ Start by reading "Current position" in `docs/plan.md`, and update it before you 
 
 Every change has one issue in `RJ-4/spend-cairn`, also when its code is in another repository or in several ([decision 0006](docs/decisions/0006-track-changes-as-github-issues.md)).
 
-- **Before you edit any file,** create the issue under its epic, assigned to `RJ-4`, and then the branch. The owner's agreement to your explanation covers both, so do not wait to be asked. Use the `create-github-issue` skill if you have it. Questions, ideas and plans need no issue. Feedback on an open pull request stays on its issue.
+- **Before you edit any file,** use the open issue of the plan step, or create one under its epic, assigned to `RJ-4`. Then create the branch. The owner's agreement to your explanation covers both, so do not wait to be asked. Use the `create-github-issue` skill if you have it. Questions, ideas and plans need no issue. Feedback on an open pull request stays on its issue.
 - **Branch:** `feat/50-check-script`, or `fix/` for corrections and `docs/` when only documents change. Use the same name in every repository.
 - **Commits and pull request titles:** `50 | Add the check script`. In a commit, the details follow as points, and `Part of RJ-4/spend-cairn#50` comes last, before any attribution. Never write a plain `#50`, because each repository has its own number 50.
 - **Closing:** the description of the pull request that is merged last says `Closes RJ-4/spend-cairn#50`. The others say `Part of`.
