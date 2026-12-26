@@ -12,7 +12,7 @@
 |---|---|---|
 | T1 | **Removing the website does not lower the AWS cost.** The app still needs the server and database, and the website was almost free to host. With Amazon RDS and no yearly commitment, the total stays over budget. | Run PostgreSQL on our own server. This halves the cost. Agreed on 23 December 2026. See 1.1. |
 | T2 | **With our own database, backups are our job.** A disk failure or mistake could lose up to one day of data. | Automatic nightly backup to separate storage, an alert if it fails, and a restore test in R1. |
-| T3 | **Memory is tight on 2 GB**, because the database now shares it. | Test early in R1. If it fails, move to 4 GB, which also fits the budget. See 1.2. |
+| T3 | **Memory is tight on 2 GB**, because the database now shares it. | Measure without load in step 1.6, and under load before R1 is released (step 5.4). If it fails, move to 4 GB, which also fits the budget. See 1.2. |
 | T4 | **App updates are manual.** People install each new APK themselves, so old versions stay in use. | The server keeps working with the previous app version and can require an update (APP-2). |
 | T5 | **Losing the app's signing key** would force everyone to uninstall and reinstall. Their data is on the server and stays safe. | Keep two backups of the key, outside the repository. |
 | T6 | **HTTPS without a domain is fairly new.** Certificates for a bare IP address last about 6 days, so renewal must work every time. | Set it up in the first week of R1, with an alert. The fallback is a free or cheap domain name. |
@@ -50,18 +50,21 @@ It is the same PostgreSQL either way, so moving to RDS later means copying the d
 
 ### 1.2 Memory
 
-A 2 GB server has about 1.9 GB usable. These are starting limits, not measurements.
+A 2 GB server has about 1.8 GB usable. The limits are estimates. The use without load was read on 26 December 2026 with version `0.1.2` of both services, an empty database and no traffic (step 1.6).
 
-| Part | Limit |
-|---|---|
-| Operating system, Docker and AWS agent | about 350 MB |
-| Caddy (HTTPS) | 64 MB |
-| Spring Boot (320 MB heap) | 700 MB |
-| AI service (one process) | 400 MB |
-| PostgreSQL | 256 MB |
-| Spare | about 130 MB |
+| Part | Limit | Use without load |
+|---|---|---|
+| Operating system, Docker and AWS agent | none, estimated at 350 MB | about 600 MB |
+| Caddy (HTTPS) | 64 MB | 12 MB |
+| Spring Boot (320 MB heap) | 700 MB | 171 MB |
+| AI service (one process) | 400 MB | 127 MB |
+| PostgreSQL | 256 MB | 55 MB |
 
-A 1 GB swap file absorbs short peaks. The R1 test passes if no container is killed or restarted, swap use stays flat, and PERF-1 is met during a 30-minute load test. If it fails, switch to 4 GB. That means stopping the server, changing its size and starting it again.
+About 860 MB was still available, and 17 MB of swap was in use. The first row is what remains of the used memory without the containers, so it is approximate.
+
+**The four limits do not all fit at once.** They add up to 1,420 MB, and with the 600 MB outside the containers that is about 190 MB more than the server has. Without load this does not matter, because the containers use only about 365 MB. The load test shows whether it does under load.
+
+A 1 GB swap file absorbs short peaks. The R1 test passes if no container is killed or restarted, swap use stays flat, and PERF-1 is met during a 30-minute load test. That test is step 5.4 of the plan, because it needs expenses in the database. If it fails, switch to 4 GB. That means stopping the server, changing its size and starting it again.
 
 ---
 
@@ -164,7 +167,7 @@ Backend modules: `auth`, `user`, `expense`, `reporting`, `ai` (redaction, limits
 | Gradle | Not needed | The project includes a script that downloads it |
 | Node | Not needed | There is no website |
 | AWS CLI, Terraform | Not needed | AWS is set up in the console. Commands run in CloudShell, its terminal in the browser. |
-| k6 | From step 1.6 | Load tests against the server |
+| k6 | From step 5.4 | Load tests against the server |
 | **Docker** | **Not needed** | Used only on the server. GitHub builds the server images. |
 
 You run the backend and AI service directly from the IDE or terminal, so you can put breakpoints in them. On the server, Docker gives each part a fixed memory limit and makes a rollback simple.
