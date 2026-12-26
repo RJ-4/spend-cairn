@@ -52,7 +52,7 @@ served_certificate() {
   local answer
   for attempt in $(seq 12); do
     answer=$(timeout 10 openssl s_client -connect 127.0.0.1:443 </dev/null 2>/dev/null) || true
-    if openssl x509 2>/dev/null <<<"$answer"; then
+    if openssl x509 <<<"$answer" 2>/dev/null; then
       return 0
     fi
     [[ $attempt -eq 12 ]] || sleep 10
