@@ -42,6 +42,7 @@ flowchart TB
     ai -->|"measurements, no content<br/>from real users"| smith
     db -->|"nightly pg_dump"| s3
     api -->|"sign-ups (from R2),<br/>AI cap (from R3)"| sns
+    ec2 -->|"daily check:<br/>certificate alert"| sns
     ec2 -->|"logs, disk use"| cw
     ec2 -->|"read secrets, separate<br/>for each container"| ssm
 

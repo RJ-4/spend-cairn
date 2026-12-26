@@ -562,7 +562,7 @@ The reasons are in [decision 0003](decisions/0003-release-deployment-and-server.
 |---|---|
 | Server system | Ubuntu 26.04 LTS. It installs its own security updates automatically by default. Docker and Docker Compose come from Docker's packages. |
 | AWS resources | Created by hand in the console, from a guide in `docs/` that gives every setting and its reason. The same guide is used for a rebuild. After every change, the owner runs a read-only script in CloudShell that checks the important settings, such as open ports, encryption and public access. The reasons are in [decision 0005](decisions/0005-aws-console-instead-of-terraform.md). |
-| HTTPS | Caddy gets a free Let's Encrypt certificate for the reserved IP address and renews it. Apps do not name the server when connecting to a bare IP address, so Caddy's `default_sni` must be set to that address. A daily check sends an alert if fewer than 2 days remain. |
+| HTTPS | Caddy gets a free Let's Encrypt certificate for the reserved IP address and renews it. Apps do not name the server when connecting to a bare IP address, so Caddy's `default_sni` must be set to that address. A systemd timer on the server checks it every day, and sends an alert through SNS if fewer than 2 days remain or HTTPS does not answer. |
 | Backups | Every night, a script on the server runs `pg_dump` and copies the file to a private, encrypted S3 bucket. Files are deleted after 7 days, so a missing backup sends an alert the same day. |
 | Restore test | In R1, restore into a second database on the server and compare row counts and totals. Write down the steps for a full rebuild. |
 | Logs | Sent to CloudWatch by Docker, kept 30 days |

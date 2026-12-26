@@ -1,0 +1,11 @@
+# Runs the certificate check once. The timer of the same name starts it, and
+# start.sh installs both.
+[Unit]
+Description=Alert if SpendCairn's certificate is about to end
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+# Where docs/aws-setup.md says the server's copy of the repository is.
+ExecStart=/usr/bin/bash /opt/spend-cairn/infra/check-certificate.sh
