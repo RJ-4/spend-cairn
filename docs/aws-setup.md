@@ -28,7 +28,7 @@ They come first, so that a mistake later is noticed.
 
 | Setting | Value | Reason |
 |---|---|---|
-| Name | `spend-cairn-monthly` | The check script will look for it |
+| Name | `spend-cairn-monthly` | The check script looks for it |
 | Period | Monthly, recurring | The limit is per month |
 | Method and amount | Fixed, **$29** | ₹3,500, less 18% GST, less the ₹200 AI cap (LIM-4), at ₹93 a dollar. If AWS counts GST, an alert comes early, never late. |
 | Filters | None | A forgotten resource without the tag must count too. If the account is used for other things, their cost counts as well. |
@@ -59,39 +59,9 @@ The role is what the server may do in AWS. It gets no stored keys.
 1. Trusted entity: **AWS service**, use case **EC2**.
 2. Permission: attach **`AmazonSSMManagedInstanceCore`**. It lets AWS's agent connect, so that you can open the server without SSH.
 3. Name: `spend-cairn-server`. Add the tag. Create it.
-4. Open the role, **Add permissions → Create inline policy → JSON**, paste this, and name it `spend-cairn-server`:
+4. Open the role, **Add permissions → Create inline policy → JSON**, paste the contents of [`infra/server-role-policy.json`](../infra/server-role-policy.json), and name it `spend-cairn-server`.
 
-```json
-{
-  "Version": "2012-10-17",
-  "Statement": [
-    {
-      "Sid": "SignInToImageStorage",
-      "Effect": "Allow",
-      "Action": "ecr:GetAuthorizationToken",
-      "Resource": "*"
-    },
-    {
-      "Sid": "DownloadOurImages",
-      "Effect": "Allow",
-      "Action": [
-        "ecr:BatchCheckLayerAvailability",
-        "ecr:BatchGetImage",
-        "ecr:GetDownloadUrlForLayer"
-      ],
-      "Resource": "arn:aws:ecr:ap-south-1:*:repository/spend-cairn-*"
-    },
-    {
-      "Sid": "ReadOurSecrets",
-      "Effect": "Allow",
-      "Action": ["ssm:GetParameter", "ssm:GetParameters", "ssm:GetParametersByPath"],
-      "Resource": "arn:aws:ssm:ap-south-1:*:parameter/spend-cairn/*"
-    }
-  ]
-}
-```
-
-The `*` in the two addresses stands for the account number, so that it does not appear in the repository.
+The policy lets the server download our images and read our secrets. The `*` in its two addresses stands for the account number, so that it does not appear in the repository.
 
 **Secrets** will be kept in **Parameter Store**, under `/spend-cairn/`. There is nothing to create yet: step 1.3 adds the first ones.
 
@@ -165,6 +135,21 @@ Copy only these lines when you report. The rest of the log contains the server's
 
 - **Connect is greyed out:** wait a few more minutes, then check that the instance has the role and a public address.
 - **The setup failed:** report the `spend-cairn-setup` lines and the last error. It is safe to run the file again with `sudo bash`.
+
+## 8. Check the settings
+
+The script reads the settings and changes nothing. Open **CloudShell** (the terminal icon at the top of the console), with Mumbai selected. Do not use the server's Session Manager window: you cannot write in the folder it starts in, and the server's role may not read these settings. Run:
+
+```
+git clone https://github.com/RJ-4/spend-cairn.git
+python3 spend-cairn/infra/aws_check/check.py
+```
+
+CloudShell keeps the folder. The next time, run `git -C spend-cairn pull` instead of the first command.
+
+Each part shows `PASS`, or `FAIL` with what was expected. The last line must be `8 checks, 0 failed`. The output has no account number, address or email, so you can copy all of it into a report.
+
+Run it after every change in the console. It checks only what [`rules.py`](../infra/aws_check/rules.py) lists. It cannot see the start script, the region of other resources, or whether you confirmed the alert email.
 
 ## Deleting everything
 

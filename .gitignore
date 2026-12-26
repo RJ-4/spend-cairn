@@ -20,3 +20,10 @@
 *.iml
 .DS_Store
 Thumbs.db
+
+# Python environments, caches and test reports
+.venv/
+__pycache__/
+.pytest_cache/
+.coverage
+build/

@@ -534,7 +534,7 @@ In `spend-cairn-api`, `spend-cairn-android` and `spend-cairn-ai`, each for its o
 2. Scan: Semgrep (code), Trivy (dependencies and images). Critical or high findings stop the build. For Semgrep, `ERROR` counts as high. Trivy checks the libraries that the programs and their tests run with, not those of the build tools.
 3. For the backend and AI service only: build the server image and scan it. It is not stored.
 
-In `spend-cairn` there is only the secret check. The AWS settings are not in files that Trivy could scan, and its standard checks do not cover Compose files. A script checks the AWS settings instead (see "AWS resources" below).
+In `spend-cairn`, the pipeline runs ShellCheck on the server's scripts, the tests of the AWS check script with their coverage, Semgrep, Trivy on its Python packages, and the secret check. The AWS settings are not in files that Trivy could scan, and its standard checks do not cover Compose files. The script checks the AWS settings instead (see "AWS resources" below).
 
 **Release and deployment**
 

@@ -1,8 +1,8 @@
 # SpendCairn: Build Plan
 
-*Last updated: 25 December 2026.*
+*Last updated: 26 December 2026.*
 
-**Current position:** Phase 0 is complete. Step 1.1 has started: the [setup guide](aws-setup.md) and the server's start script are written, and the script has not yet run on a server. The owner has confirmed a separate admin user with MFA, and no free tier. Next: the check script with its tests, in its own pull request. The owner can follow the guide meanwhile.
+**Current position:** Phase 0 is complete. Step 1.1 is done: the server is set up as the [setup guide](aws-setup.md) describes, and the check script showed `8 checks, 0 failed`. The owner has a separate admin user with MFA, and no free tier. AWS's agent came with Ubuntu 26.04 ([decision 0003](decisions/0003-release-deployment-and-server.md)). Next: step 1.2, server images ([#64](https://github.com/RJ-4/spend-cairn/issues/64)). The start script installs no way to sign in to ECR, so 1.2 adds one before the server can fetch images.
 
 - AWS is set up by hand in the console, without Terraform ([decision 0005](decisions/0005-aws-console-instead-of-terraform.md)). Phase 1 lists what the owner and the agent each do.
 - Releases and deployments follow [decision 0003](decisions/0003-release-deployment-and-server.md).
@@ -103,7 +103,7 @@ The repositories are public, so all proof uses made-up data and contains no secr
 
 **AWS is set up by hand in the console** ([decision 0005](decisions/0005-aws-console-instead-of-terraform.md)). The agent has no access to the AWS account. It writes the guides, scripts and commands. The owner runs them and reports what they show, without secrets, account numbers or the server address. "Agent" and "Owner" below list only what comes on top of the usual pull request, in order.
 
-- [ ] **1.1 AWS resources** (`shared`) SEC-5
+- [x] **1.1 AWS resources** (`shared`) SEC-5: [shared#15](https://github.com/RJ-4/spend-cairn/pull/15), [shared#71](https://github.com/RJ-4/spend-cairn/pull/71)
   - Build: the server with Ubuntu 26.04 LTS, encrypted disk, reserved address, image storage, secrets store and budget alerts. No SSH.
   - Owner: check that the daily login is a separate admin user, not the root user, and whether the account is on AWS's Free or Paid plan. A Free plan ends after 6 months, or earlier when its credits run out.
   - Agent: write the setup guide `docs/aws-setup.md` with every setting and its reason, a deletion checklist, the server's start script (Docker, swap, and AWS's agent if it is missing) and a read-only check script.
