@@ -538,7 +538,7 @@ In `spend-cairn`, the pipeline runs ShellCheck on the server's scripts, the test
 
 **Release and deployment**
 
-Both are workflows that you start with GitHub's "Run workflow" button. Only people with write access to the repository can use it.
+Both are workflows that you start with GitHub's "Run workflow" button. Only people with write access to the repository can use it, and only the owner has that access. Anyone added as a collaborator could use both buttons, so first put them behind a GitHub environment that needs the owner's approval.
 
 1. **Release,** in `spend-cairn-api` and `spend-cairn-ai`: the workflow takes the code from `main`, repeats the checks above, works out the next version number, stores the image in Amazon's registry (ECR) and tags the commit. Its summary shows the new version. If a check fails, nothing is stored and no number is used.
    - **Version number:** one higher than the latest Git tag, starting at `0.1.0`. After `1.2.3`, a patch (the default) gives `1.2.4`, a minor change `1.3.0` and a major change `2.0.0`. You choose the kind from a list. The backend and the AI service are numbered separately.
@@ -550,6 +550,7 @@ Both are workflows that you start with GitHub's "Run workflow" button. Only peop
 The Compose file names exact image versions, so Git records which backend, AI service and settings ran together. **To roll back,** run Deploy with an earlier commit from `main`, which restores all three, as long as ECR still has those images. The database is not rolled back. Each migration must therefore also work with the previous version of the backend.
 
 - **AWS access:** both workflows use short-lived AWS access instead of stored keys, and only from `main`. Release can only store images. Deploy can only start the deployment on our server, through Systems Manager Run Command, because there is no SSH.
+- **Downloading images:** the server signs in to ECR with Amazon's credential helper, which uses the server's role. No password is stored and there is no login step.
 - **Public logs:** anyone can read the workflow logs. They must not contain secrets, the server's address or output from the containers.
 
 The reasons are in [decision 0003](decisions/0003-release-deployment-and-server.md).

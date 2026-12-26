@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Sets up a new SpendCairn server with Ubuntu 26.04 LTS on ARM: AWS's agent,
-# swap space and Docker. EC2 runs this file once, as root, on the first start
-# (see docs/aws-setup.md). Running it again is safe.
+# swap space, Docker and its sign-in to ECR. EC2 runs this file once, as root,
+# on the first start (see docs/aws-setup.md). Running it again is safe.
 #
 # Parameters: none.
 # Returns: exit status 0 when everything is in place.
@@ -17,6 +17,12 @@ readonly COMPOSE_VERSION='5.8.1-1~ubuntu.26.04~resolute'
 # Room for short peaks of memory use (design section 1.2).
 readonly SWAP_FILE='/swapfile'
 readonly SWAP_SIZE='1G'
+
+# Where Docker, run as root, looks for its settings.
+readonly DOCKER_CONFIG_DIR='/root/.docker'
+
+# The server's own service for facts about itself. Only the server reaches it.
+readonly METADATA_URL='http://169.254.169.254/latest'
 
 export DEBIAN_FRONTEND=noninteractive
 
@@ -105,7 +111,36 @@ EOF
   systemctl enable --now docker
 }
 
-# Runs the three parts and prints what is now on the server. The agent comes
+# Lets Docker download our images from ECR with the server's role, so that no
+# password is stored and nobody has to log in. Docker then asks Amazon's
+# credential helper, for our own registry only. The registry's address holds the
+# account number, so it is read from the server and never written in Git or
+# printed. Replaces Docker's settings file, which holds nothing else.
+# Parameters: none.
+# Returns: 0. Fails: when the helper cannot be installed or the server cannot
+# tell its account and region.
+add_ecr_sign_in() {
+  # Without this option, apt could add Ubuntu's own Docker beside Docker's.
+  apt_get install -y --no-install-recommends amazon-ecr-credential-helper
+
+  local token document registry
+  token=$(curl -fsS --retry 5 -X PUT "$METADATA_URL/api/token" \
+    -H 'X-aws-ec2-metadata-token-ttl-seconds: 60')
+  document=$(curl -fsS --retry 5 -H "X-aws-ec2-metadata-token: $token" \
+    "$METADATA_URL/dynamic/instance-identity/document")
+  registry=$(python3 -c '
+import json, sys
+facts = json.load(sys.stdin)
+print(facts["accountId"] + ".dkr.ecr." + facts["region"] + ".amazonaws.com")
+' <<<"$document")
+
+  install -m 0700 -d "$DOCKER_CONFIG_DIR"
+  printf '{"credHelpers": {"%s": "ecr-login"}}\n' "$registry" \
+    >"$DOCKER_CONFIG_DIR/config.json"
+  say "ECR sign-in: ready"
+}
+
+# Runs the four parts and prints what is now on the server. The agent comes
 # first, so that the server can be opened even if a later part fails.
 # Parameters: none.
 # Returns: 0. Fails: when any part fails.
@@ -114,6 +149,7 @@ main() {
   ensure_aws_agent
   add_swap
   install_docker
+  add_ecr_sign_in
 
   say "$(docker --version)"
   say "$(docker compose version)"

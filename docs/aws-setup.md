@@ -124,7 +124,7 @@ Open **Advanced details**:
 | Metadata accessible | Enabled | |
 | Metadata version | **V2 only (token required)** | The older version is easier to misuse |
 | Metadata response hop limit | **1** | Containers then cannot use the server's role |
-| User data | **Choose file:** [`infra/server-setup.sh`](../infra/server-setup.sh) from your copy of this repository | It installs AWS's agent if missing, swap and Docker |
+| User data | **Choose file:** [`infra/server-setup.sh`](../infra/server-setup.sh) from your copy of this repository | It installs AWS's agent if missing, swap, Docker and Docker's sign-in to ECR |
 
 Launch the instance.
 
@@ -151,6 +151,18 @@ Copy only these lines when you report. The rest of the log contains the server's
 
 - **Connect is greyed out:** wait a few more minutes, then check that the instance has the role and a public address.
 - **The setup failed:** report the `spend-cairn-setup` lines and the last error. It is safe to run the file again with `sudo bash`.
+
+### Run the setup again
+
+The start script runs by itself only on the first start. After it changes, run the new version on the existing server, in its **Session Manager window**:
+
+```
+cd ~
+curl -fsSLO https://raw.githubusercontent.com/RJ-4/spend-cairn/main/infra/server-setup.sh
+sudo bash server-setup.sh
+```
+
+It ends with `spend-cairn-setup: finished`.
 
 ## 8. GitHub's sign-in for releases
 
@@ -182,7 +194,21 @@ Only the `main` branch of `spend-cairn-api` and of `spend-cairn-ai` may use the 
 
 The ARN contains your account number, so copy it nowhere else.
 
-## 9. Check the settings
+## 9. Try the released images
+
+This shows that the server can download a release from ECR and start it. It needs a release of both services (section 8), and is used until the Compose file of step 1.3 takes over.
+
+In the server's **Session Manager window**, give the backend's version and then the AI service's:
+
+```
+cd ~
+curl -fsSLO https://raw.githubusercontent.com/RJ-4/spend-cairn/main/infra/try-images.sh
+sudo bash try-images.sh 0.1.1 0.1.1
+```
+
+[The script](../infra/try-images.sh) starts both services beside a temporary, empty PostgreSQL, checks their health and removes the containers again. Nothing can be reached from outside. It worked if the last line is `spend-cairn-try: both images started`. It prints no account number and no address, so you can copy all of it into a report.
+
+## 10. Check the settings
 
 The script reads the settings and changes nothing. Open **CloudShell** (the terminal icon at the top of the console), with Mumbai selected. Do not use the server's Session Manager window: you cannot write in the folder it starts in, and the server's role may not read these settings. Run:
 

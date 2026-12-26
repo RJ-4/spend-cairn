@@ -2,13 +2,7 @@
 
 *Last updated: 26 December 2026.*
 
-**Current position:** Phase 0 is complete. Step 1.1 is done: the server is set up as the [setup guide](aws-setup.md) describes. The owner has a separate admin user with MFA, and no free tier. AWS's agent came with Ubuntu 26.04 ([decision 0003](decisions/0003-release-deployment-and-server.md)). Step 1.2, server images, is in three parts:
-
-1. **Done** ([#64](https://github.com/RJ-4/spend-cairn/issues/64): [api#7](https://github.com/RJ-4/spend-cairn-api/pull/7), [ai#7](https://github.com/RJ-4/spend-cairn-ai/pull/7)): CI builds, starts and scans an ARM image of the backend and of the AI service on every push.
-2. **Merged, one proof open** ([#72](https://github.com/RJ-4/spend-cairn/issues/72): [api#8](https://github.com/RJ-4/spend-cairn-api/pull/8), [ai#8](https://github.com/RJ-4/spend-cairn-ai/pull/8), [shared#77](https://github.com/RJ-4/spend-cairn/pull/77); [#75](https://github.com/RJ-4/spend-cairn/issues/75): [shared#76](https://github.com/RJ-4/spend-cairn/pull/76)): the Release button, GitHub's sign-in to AWS, and the rule that keeps the newest 5 images. The owner set both up, and the check script showed `9 checks, 0 failed`. Both services have released `0.1.0` and then `0.1.1`, so the next number is worked out by itself.
-3. **Next** ([#73](https://github.com/RJ-4/spend-cairn/issues/73)): start the released images on the server. The start script installs no way to sign in to ECR, so this part adds one.
-
-**Open proof of part 2:** a release with a failing test stores nothing and uses no number. Before part 3, push a branch with a failing test in one service repository, and the owner runs **Actions → Release** on that branch. The run must fail, the latest tag must stay `v0.1.1`, and ECR must get no new image. Delete the branch afterwards.
+**Current position:** Phase 0 is complete. Step 1.1 is done: the server is set up as the [setup guide](aws-setup.md) describes. The owner has a separate admin user with MFA, and no free tier. AWS's agent came with Ubuntu 26.04 ([decision 0003](decisions/0003-release-deployment-and-server.md)). Step 1.2 is done: both services are released as version `0.1.1`, and both images start on the server. **Next** is step 1.3, containers and HTTPS ([#65](https://github.com/RJ-4/spend-cairn/issues/65)). Its Compose file takes over from `infra/try-images.sh`, so step 1.3 deletes that script and section 9 of the setup guide.
 
 - AWS is set up by hand in the console, without Terraform ([decision 0005](decisions/0005-aws-console-instead-of-terraform.md)). Phase 1 lists what the owner and the agent each do.
 - Releases and deployments follow [decision 0003](decisions/0003-release-deployment-and-server.md).
@@ -115,7 +109,7 @@ The repositories are public, so all proof uses made-up data and contains no secr
   - Agent: write the setup guide `docs/aws-setup.md` with every setting and its reason, a deletion checklist, the server's start script (Docker, swap, and AWS's agent if it is missing) and a read-only check script.
   - Owner: follow the guide in Mumbai and tag everything `spend-cairn`. Budget alerts come first, then image storage, the server's role, the firewall, the server and its address. The cost, about ₹1,500 a month, starts with the server.
   - Proof: the check script, run in CloudShell, finds only port 443 open, no SSH key, an encrypted disk, private image storage and the budget alerts. The owner opens the server with Session Manager, which shows that AWS's agent runs on Ubuntu 26.04.
-- [ ] **1.2 Server images** (`api`, `ai`)
+- [x] **1.2 Server images** (`api`, `ai`): [api#7](https://github.com/RJ-4/spend-cairn-api/pull/7), [ai#7](https://github.com/RJ-4/spend-cairn-ai/pull/7), [api#8](https://github.com/RJ-4/spend-cairn-api/pull/8), [ai#8](https://github.com/RJ-4/spend-cairn-ai/pull/8), [shared#76](https://github.com/RJ-4/spend-cairn/pull/76), [shared#77](https://github.com/RJ-4/spend-cairn/pull/77), [shared#79](https://github.com/RJ-4/spend-cairn/pull/79)
   - Build: ARM images, built and scanned on every push. A Release button works out the next version number and stores one in ECR under it, with short-lived AWS access. ECR keeps the newest 5 images of each service.
   - Agent: write the Dockerfiles and the Release workflows, and add the AWS part to the setup guide.
   - Owner: let GitHub sign in to AWS without a stored key, with a role that can only store images. Save the role's ID as a GitHub secret. After merging, press Release, then start both images on the server with the agent's commands. The backend needs a database to start, so they include a temporary PostgreSQL container.
