@@ -348,7 +348,7 @@ python3 spend-cairn/infra/aws_check/check.py
 
 CloudShell keeps the folder. The next time, run `git -C spend-cairn pull` instead of the first command.
 
-Each part shows `PASS`, or `FAIL` with what was expected. The last line must be `9 checks, 0 failed`. The output has no account number, address or email, so you can copy all of it into a report.
+Each part shows `PASS`, or `FAIL` with what was expected. The last line must be `11 checks, 0 failed`. The output has no account number, address or email, so you can copy all of it into a report.
 
 Run it after every change in the console. It checks only what [`rules.py`](../infra/aws_check/rules.py) lists. It cannot see the start script, the region of other resources, or whether you confirmed the alert email.
 

@@ -263,6 +263,37 @@ def test_role_and_its_policies_are_read(stubbed):
     assert aws.inline_policy(name, name) == samples.policy()
 
 
+def test_deploy_document_and_its_tags_are_read(stubbed):
+    """The default version is asked for, and its text and tags are returned.
+
+    Args:
+        stubbed: The account and its Stubbers.
+
+    Returns:
+        None.
+
+    Raises:
+        AssertionError: The test fails.
+    """
+    aws, stubbers = stubbed
+    ssm = stubbers["ssm"]
+    name = rules.DEPLOY_DOCUMENT
+    content = json.dumps(samples.deploy_document())
+    ssm.add_response(
+        "get_document",
+        {"Name": name, "Content": content},
+        {"Name": name, "DocumentVersion": "$DEFAULT", "DocumentFormat": "JSON"},
+    )
+    ssm.add_response(
+        "list_tags_for_resource",
+        {"TagList": samples.TAGS},
+        {"ResourceType": "Document", "ResourceId": name},
+    )
+
+    assert aws.document(name) == content
+    assert aws.document_tags(name) == samples.TAGS
+
+
 def test_identity_providers_audiences_are_read(stubbed):
     """The list of audiences is taken from the provider.
 
@@ -382,5 +413,5 @@ def test_main_uses_the_policy_files_and_reports_refused_calls():
     lines = []
 
     assert check.main(Refusing(), lines.append) == 1
-    assert lines[-1] == "9 checks, 9 failed"
+    assert lines[-1] == "11 checks, 11 failed"
     assert "        AWS could not answer: UnauthorizedOperation" in lines

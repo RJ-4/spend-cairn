@@ -217,13 +217,64 @@ def release_role():
     Raises:
         OSError: The trust policy file cannot be read.
     """
-    text = json.dumps(_infra_file("github-release-trust-policy.json"))
+    return _github_role("release")
+
+
+def deploy_role():
+    """Makes GitHub's role for deployments, trusted as the file in infra/ says.
+
+    Returns:
+        An IAM role.
+
+    Raises:
+        OSError: The trust policy file cannot be read.
+    """
+    return _github_role("deploy")
+
+
+def _github_role(kind):
+    """Makes a role for a GitHub workflow.
+
+    Args:
+        kind: "release" or "deploy".
+
+    Returns:
+        An IAM role.
+
+    Raises:
+        OSError: The trust policy file cannot be read.
+    """
+    text = json.dumps(_infra_file(f"github-{kind}-trust-policy.json"))
     return {
         **role(),
-        "RoleName": "spend-cairn-release",
-        "Arn": f"arn:aws:iam::{ACCOUNT_ID}:role/spend-cairn-release",
+        "RoleName": f"spend-cairn-{kind}",
+        "Arn": f"arn:aws:iam::{ACCOUNT_ID}:role/spend-cairn-{kind}",
         "AssumeRolePolicyDocument": json.loads(text.replace("ACCOUNT_NUMBER", ACCOUNT_ID)),
     }
+
+
+def deploy_policy():
+    """Reads the inline policy GitHub's role for deployments must have.
+
+    Returns:
+        The policy document from infra/github-deploy-role-policy.json.
+
+    Raises:
+        OSError: The file cannot be read.
+    """
+    return _infra_file("github-deploy-role-policy.json")
+
+
+def deploy_document():
+    """Reads the Systems Manager document that GitHub may run.
+
+    Returns:
+        The document from infra/deploy-document.json.
+
+    Raises:
+        OSError: The file cannot be read.
+    """
+    return _infra_file("deploy-document.json")
 
 
 def release_policy():
@@ -242,7 +293,7 @@ def policies():
     """Reads all the policies the checks compare with, as check.py does.
 
     Returns:
-        A dict with "server", "release" and "release_trust".
+        A dict with the keys of check.POLICY_FILES.
 
     Raises:
         OSError: A file cannot be read.
@@ -251,6 +302,9 @@ def policies():
         "server": policy(),
         "release": release_policy(),
         "release_trust": _infra_file("github-release-trust-policy.json"),
+        "deploy": deploy_policy(),
+        "deploy_trust": _infra_file("github-deploy-trust-policy.json"),
+        "deploy_document": deploy_document(),
     }
 
 

@@ -1,5 +1,7 @@
 """A stand-in for AwsAccount, so that the rules are tested without AWS."""
 
+import json
+
 import samples
 
 
@@ -37,6 +39,11 @@ class FakeAws:
         self.release_role_data = samples.release_role()
         self.release_attached = []
         self.release_inline = {"spend-cairn-release": samples.release_policy()}
+        self.deploy_role_data = samples.deploy_role()
+        self.deploy_attached = []
+        self.deploy_inline = {"spend-cairn-deploy": samples.deploy_policy()}
+        self.document_data = samples.deploy_document()
+        self.document_tag_list = list(samples.TAGS)
         self.audiences = ["sts.amazonaws.com"]
         self.budget_data = samples.budget()
         self.alerts = [(samples.notification(p), True) for p in (50, 80, 100)]
@@ -219,7 +226,10 @@ class FakeAws:
         Raises:
             Nothing.
         """
-        return self.release_role_data if name == "spend-cairn-release" else self.role_data
+        return {
+            "spend-cairn-release": self.release_role_data,
+            "spend-cairn-deploy": self.deploy_role_data,
+        }.get(name, self.role_data)
 
     def attached_policies(self, role_name):
         """Lists the attached policies.
@@ -233,7 +243,10 @@ class FakeAws:
         Raises:
             Nothing.
         """
-        return self.release_attached if role_name == "spend-cairn-release" else self.attached
+        return {
+            "spend-cairn-release": self.release_attached,
+            "spend-cairn-deploy": self.deploy_attached,
+        }.get(role_name, self.attached)
 
     def inline_policies(self, role_name):
         """Lists the inline policies.
@@ -290,7 +303,38 @@ class FakeAws:
         Raises:
             Nothing.
         """
-        return self.release_inline if role_name == "spend-cairn-release" else self.inline
+        return {
+            "spend-cairn-release": self.release_inline,
+            "spend-cairn-deploy": self.deploy_inline,
+        }.get(role_name, self.inline)
+
+    def document(self, name):
+        """Reads the deploy document.
+
+        Args:
+            name: Not used.
+
+        Returns:
+            The document as JSON text.
+
+        Raises:
+            Nothing.
+        """
+        return json.dumps(self.document_data)
+
+    def document_tags(self, name):
+        """Reads the deploy document's tags.
+
+        Args:
+            name: Not used.
+
+        Returns:
+            The tags.
+
+        Raises:
+            Nothing.
+        """
+        return self.document_tag_list
 
     def budget(self, name):
         """Reads the budget.

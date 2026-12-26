@@ -27,6 +27,9 @@ POLICY_FILES = {
     "server": "server-role-policy.json",
     "release": "github-release-role-policy.json",
     "release_trust": "github-release-trust-policy.json",
+    "deploy": "github-deploy-role-policy.json",
+    "deploy_trust": "github-deploy-trust-policy.json",
+    "deploy_document": "deploy-document.json",
 }
 
 
@@ -38,7 +41,7 @@ def run(aws, policies, out=print):
 
     Args:
         aws: The AWS account to read.
-        policies: The expected policies, with the keys of POLICY_FILES.
+        policies: The expected policies and document, with the keys of POLICY_FILES.
         out: Prints one line.
 
     Returns:
