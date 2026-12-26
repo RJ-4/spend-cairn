@@ -152,7 +152,37 @@ Copy only these lines when you report. The rest of the log contains the server's
 - **Connect is greyed out:** wait a few more minutes, then check that the instance has the role and a public address.
 - **The setup failed:** report the `spend-cairn-setup` lines and the last error. It is safe to run the file again with `sudo bash`.
 
-## 8. Check the settings
+## 8. GitHub's sign-in for releases
+
+The **Release** button in `spend-cairn-api` and `spend-cairn-ai` stores an image in ECR. GitHub signs in to AWS for that one run, so no AWS key is stored anywhere. AWS has to trust GitHub first.
+
+**IAM → Identity providers → Add provider**
+
+| Setting | Value | Reason |
+|---|---|---|
+| Provider type | **OpenID Connect** | |
+| Provider URL | `https://token.actions.githubusercontent.com` | GitHub's sign-in service |
+| Audience | `sts.amazonaws.com` | The sign-in is only for AWS |
+
+Add the tag, then **Add provider**.
+
+**IAM → Roles → Create role**
+
+1. Trusted entity: **Custom trust policy**. Paste the contents of [`infra/github-release-trust-policy.json`](../infra/github-release-trust-policy.json), and replace `ACCOUNT_NUMBER` with your account number, which the account menu at the top right shows. Never write it into the file in Git.
+2. Add no permissions. Name: `spend-cairn-release`. Add the tag. Create it.
+3. Open the role, **Add permissions → Create inline policy → JSON**, paste the contents of [`infra/github-release-role-policy.json`](../infra/github-release-role-policy.json), and name it `spend-cairn-release`.
+
+Only the `main` branch of `spend-cairn-api` and of `spend-cairn-ai` may use the role, and it can only store images in those two repositories. The numbers after the names in the trust policy are GitHub's IDs of the owner and the repository. GitHub names repositories created after 15 July 2026 this way. A repository that is deleted and created again gets a new ID, so the file must then change.
+
+**The secret:** in each of the two repositories on GitHub, **Settings → Secrets and variables → Actions → New repository secret**:
+
+| Name | Value |
+|---|---|
+| `AWS_ROLE_ARN` | The **ARN** on the page of the role `spend-cairn-release` |
+
+The ARN contains your account number, so copy it nowhere else.
+
+## 9. Check the settings
 
 The script reads the settings and changes nothing. Open **CloudShell** (the terminal icon at the top of the console), with Mumbai selected. Do not use the server's Session Manager window: you cannot write in the folder it starts in, and the server's role may not read these settings. Run:
 
@@ -163,7 +193,7 @@ python3 spend-cairn/infra/aws_check/check.py
 
 CloudShell keeps the folder. The next time, run `git -C spend-cairn pull` instead of the first command.
 
-Each part shows `PASS`, or `FAIL` with what was expected. The last line must be `8 checks, 0 failed`. The output has no account number, address or email, so you can copy all of it into a report.
+Each part shows `PASS`, or `FAIL` with what was expected. The last line must be `9 checks, 0 failed`. The output has no account number, address or email, so you can copy all of it into a report.
 
 Run it after every change in the console. It checks only what [`rules.py`](../infra/aws_check/rules.py) lists. It cannot see the start script, the region of other resources, or whether you confirmed the alert email.
 
@@ -176,7 +206,9 @@ First download a final backup, once there is data. Then, in Mumbai, in this orde
 - [ ] **Elastic IP:** release it. It is charged until you do.
 - [ ] **ECR:** delete both repositories.
 - [ ] **Security group:** delete `spend-cairn-server`.
-- [ ] **IAM role:** delete `spend-cairn-server`.
+- [ ] **IAM roles:** delete `spend-cairn-server` and `spend-cairn-release`.
+- [ ] **IAM identity provider:** delete `token.actions.githubusercontent.com`, unless something else in the account uses it.
+- [ ] **GitHub secrets:** delete `AWS_ROLE_ARN` in `spend-cairn-api` and `spend-cairn-ai`.
 - [ ] **Parameter Store:** delete everything under `/spend-cairn/`.
 - [ ] **Tag Editor** (in Resource Groups): a search in all regions for `project` = `spend-cairn` finds nothing.
 - [ ] **Next month's bill** shows no new cost. Then delete the budget.

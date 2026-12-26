@@ -8,7 +8,7 @@ from fake_aws import FakeAws
 
 
 def problems(check, aws):
-    """Runs one check against the expected policy.
+    """Runs one check against the expected policies.
 
     Args:
         check: A check function from rules.
@@ -20,7 +20,7 @@ def problems(check, aws):
     Raises:
         rules.Missing: The check cannot look at anything.
     """
-    return check(aws, samples.policy())
+    return check(aws, samples.policies())
 
 
 @pytest.mark.parametrize("name, check", rules.CHECKS)
@@ -81,6 +81,8 @@ SERVER = ("server_list", 0)
 RULE = ("groups", 0, "IpPermissions", 0)
 API = ("repositories", "spend-cairn-api")
 KEPT = ("lifecycle_by_repository", "spend-cairn-api")
+TRUST = ("release_role_data", "AssumeRolePolicyDocument", "Statement", 0)
+SUBJECT = "token.actions.githubusercontent.com:sub"
 
 
 @pytest.mark.parametrize(
@@ -178,6 +180,31 @@ KEPT = ("lifecycle_by_repository", "spend-cairn-api")
             "only EC2",
         ),
         (rules.check_role, ("role_data", "Tags"), [], "tag"),
+        (rules.check_release_role, ("release_attached",), [rules.AGENT_POLICY], "attached"),
+        (rules.check_release_role, ("release_inline", "extra"), {}, "inline policy"),
+        (
+            rules.check_release_role,
+            ("release_inline", "spend-cairn-release", "Statement", 1, "Resource"),
+            "*",
+            "inline policy",
+        ),
+        (
+            rules.check_release_role,
+            (*TRUST, "Condition"),
+            {"StringLike": {SUBJECT: "repo:RJ-4*"}},
+            "trust policy",
+        ),
+        (
+            rules.check_release_role,
+            (*TRUST, "Condition", "StringEquals", SUBJECT),
+            "repo:someone@1/other@2:ref:refs/heads/main",
+            "trust policy",
+        ),
+        (rules.check_release_role, (*TRUST, "Principal"), {"AWS": "*"}, "trust policy"),
+        (rules.check_release_role, (*TRUST, "Action"), "sts:AssumeRole", "trust policy"),
+        (rules.check_release_role, TRUST[:-1], [], "trust policy"),
+        (rules.check_release_role, ("audiences",), [], "audience"),
+        (rules.check_release_role, ("release_role_data", "Tags"), [], "tag"),
         (rules.check_budget, ("budget_data", "BudgetType"), "USAGE", "cost budget"),
         (rules.check_budget, ("budget_data", "TimeUnit"), "ANNUALLY", "monthly"),
         (rules.check_budget, ("budget_data", "BudgetLimit", "Amount"), "100", "$29"),
@@ -276,3 +303,37 @@ def test_server_without_a_disk_or_firewall_is_reported(check, field, expected):
 
     with pytest.raises(rules.Missing, match=expected):
         problems(check, aws)
+
+
+def test_sec4_sec5_order_of_the_trusted_branches_does_not_matter():
+    """AWS may return the same values in another order.
+
+    Returns:
+        None.
+
+    Raises:
+        AssertionError: The test fails.
+    """
+    aws = FakeAws()
+    statement = aws.release_role_data["AssumeRolePolicyDocument"]["Statement"][0]
+    statement["Condition"]["StringEquals"][SUBJECT].reverse()
+
+    assert problems(rules.check_release_role, aws) == []
+
+
+def test_only_the_main_branches_of_the_two_services_may_release():
+    """The trust policy file names both main branches, without any wildcard.
+
+    Returns:
+        None.
+
+    Raises:
+        AssertionError: The test fails.
+    """
+    condition = samples.policies()["release_trust"]["Statement"][0]["Condition"]
+
+    assert list(condition) == ["StringEquals"]
+    subjects = condition["StringEquals"][SUBJECT]
+    assert [s.split("/")[1].split("@")[0] for s in subjects] == list(rules.REPOSITORIES)
+    for subject in subjects:
+        assert subject.endswith(":ref:refs/heads/main") and "*" not in subject

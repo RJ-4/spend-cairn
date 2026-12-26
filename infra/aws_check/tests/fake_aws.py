@@ -34,6 +34,10 @@ class FakeAws:
         self.role_data = samples.role()
         self.attached = ["arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"]
         self.inline = {"spend-cairn-server": samples.policy()}
+        self.release_role_data = samples.release_role()
+        self.release_attached = []
+        self.release_inline = {"spend-cairn-release": samples.release_policy()}
+        self.audiences = ["sts.amazonaws.com"]
         self.budget_data = samples.budget()
         self.alerts = [(samples.notification(p), True) for p in (50, 80, 100)]
 
@@ -207,7 +211,7 @@ class FakeAws:
         """Reads the role.
 
         Args:
-            name: Not used.
+            name: The role's name.
 
         Returns:
             The role.
@@ -215,13 +219,13 @@ class FakeAws:
         Raises:
             Nothing.
         """
-        return self.role_data
+        return self.release_role_data if name == "spend-cairn-release" else self.role_data
 
     def attached_policies(self, role_name):
         """Lists the attached policies.
 
         Args:
-            role_name: Not used.
+            role_name: The role's name.
 
         Returns:
             The ARNs.
@@ -229,13 +233,13 @@ class FakeAws:
         Raises:
             Nothing.
         """
-        return self.attached
+        return self.release_attached if role_name == "spend-cairn-release" else self.attached
 
     def inline_policies(self, role_name):
         """Lists the inline policies.
 
         Args:
-            role_name: Not used.
+            role_name: The role's name.
 
         Returns:
             The names.
@@ -243,13 +247,13 @@ class FakeAws:
         Raises:
             Nothing.
         """
-        return list(self.inline)
+        return list(self._inline_of(role_name))
 
     def inline_policy(self, role_name, policy_name):
         """Reads an inline policy.
 
         Args:
-            role_name: Not used.
+            role_name: The role's name.
             policy_name: The policy's name.
 
         Returns:
@@ -258,7 +262,35 @@ class FakeAws:
         Raises:
             KeyError: There is no such policy.
         """
-        return self.inline[policy_name]
+        return self._inline_of(role_name)[policy_name]
+
+    def oidc_audiences(self, arn):
+        """Reads who GitHub's identity provider may issue sign-ins for.
+
+        Args:
+            arn: Not used.
+
+        Returns:
+            The audiences.
+
+        Raises:
+            Nothing.
+        """
+        return self.audiences
+
+    def _inline_of(self, role_name):
+        """Finds the policies written into a role.
+
+        Args:
+            role_name: The role's name.
+
+        Returns:
+            A dict of policy names and documents.
+
+        Raises:
+            Nothing.
+        """
+        return self.release_inline if role_name == "spend-cairn-release" else self.inline
 
     def budget(self, name):
         """Reads the budget.

@@ -208,6 +208,52 @@ def role():
     }
 
 
+def release_role():
+    """Makes GitHub's role for releases, trusted as the file in infra/ says.
+
+    Returns:
+        An IAM role.
+
+    Raises:
+        OSError: The trust policy file cannot be read.
+    """
+    text = json.dumps(_infra_file("github-release-trust-policy.json"))
+    return {
+        **role(),
+        "RoleName": "spend-cairn-release",
+        "Arn": f"arn:aws:iam::{ACCOUNT_ID}:role/spend-cairn-release",
+        "AssumeRolePolicyDocument": json.loads(text.replace("ACCOUNT_NUMBER", ACCOUNT_ID)),
+    }
+
+
+def release_policy():
+    """Reads the inline policy GitHub's role must have.
+
+    Returns:
+        The policy document from infra/github-release-role-policy.json.
+
+    Raises:
+        OSError: The file cannot be read.
+    """
+    return _infra_file("github-release-role-policy.json")
+
+
+def policies():
+    """Reads all the policies the checks compare with, as check.py does.
+
+    Returns:
+        A dict with "server", "release" and "release_trust".
+
+    Raises:
+        OSError: A file cannot be read.
+    """
+    return {
+        "server": policy(),
+        "release": release_policy(),
+        "release_trust": _infra_file("github-release-trust-policy.json"),
+    }
+
+
 def policy():
     """Reads the inline policy the role must have.
 
@@ -217,7 +263,22 @@ def policy():
     Raises:
         OSError: The file cannot be read.
     """
-    path = Path(__file__).resolve().parents[2] / "server-role-policy.json"
+    return _infra_file("server-role-policy.json")
+
+
+def _infra_file(name):
+    """Reads one JSON file of infra/.
+
+    Args:
+        name: The file's name.
+
+    Returns:
+        Its content.
+
+    Raises:
+        OSError: The file cannot be read.
+    """
+    path = Path(__file__).resolve().parents[2] / name
     return json.loads(path.read_text(encoding="utf-8"))
 
 

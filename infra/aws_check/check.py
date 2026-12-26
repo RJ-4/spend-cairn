@@ -21,10 +21,16 @@ from botocore.exceptions import BotoCoreError, ClientError
 import rules
 from client import AwsAccount
 
-POLICY_FILE = Path(__file__).resolve().parent.parent / "server-role-policy.json"
+INFRA = Path(__file__).resolve().parent.parent
+# What the checks call each policy, and the file in infra/ that holds it.
+POLICY_FILES = {
+    "server": "server-role-policy.json",
+    "release": "github-release-role-policy.json",
+    "release_trust": "github-release-trust-policy.json",
+}
 
 
-def run(aws, expected_policy, out=print):
+def run(aws, policies, out=print):
     """Runs every check and prints the results.
 
     AWS's error messages can contain the account number and names, so only the
@@ -32,7 +38,7 @@ def run(aws, expected_policy, out=print):
 
     Args:
         aws: The AWS account to read.
-        expected_policy: The inline policy the server's role must have.
+        policies: The expected policies, with the keys of POLICY_FILES.
         out: Prints one line.
 
     Returns:
@@ -44,7 +50,7 @@ def run(aws, expected_policy, out=print):
     failed = 0
     for name, check in rules.CHECKS:
         try:
-            problems = check(aws, expected_policy)
+            problems = check(aws, policies)
         except rules.Missing as missing:
             problems = [str(missing)]
         except ClientError as error:
@@ -62,7 +68,7 @@ def run(aws, expected_policy, out=print):
 
 
 def main(session=None, out=print):
-    """Reads the expected policy and checks the account you are signed in to.
+    """Reads the expected policies and checks the account you are signed in to.
 
     Args:
         session: A boto3 session. CloudShell's own sign-in is used if not given.
@@ -72,11 +78,14 @@ def main(session=None, out=print):
         The exit status of run().
 
     Raises:
-        OSError: The policy file cannot be read.
+        OSError: A policy file cannot be read.
         BotoCoreError: The AWS clients cannot be created.
     """
-    expected_policy = json.loads(POLICY_FILE.read_text(encoding="utf-8"))
-    return run(AwsAccount(session or boto3.session.Session()), expected_policy, out)
+    policies = {
+        name: json.loads((INFRA / file).read_text(encoding="utf-8"))
+        for name, file in POLICY_FILES.items()
+    }
+    return run(AwsAccount(session or boto3.session.Session()), policies, out)
 
 
 if __name__ == "__main__":

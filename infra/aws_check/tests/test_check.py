@@ -21,7 +21,7 @@ def run(aws):
         Nothing.
     """
     lines = []
-    status = check.run(aws, samples.policy(), lines.append)
+    status = check.run(aws, samples.policies(), lines.append)
     return status, lines
 
 
@@ -37,7 +37,7 @@ def test_correct_account_passes_every_check():
     status, lines = run(FakeAws())
 
     assert status == 0
-    assert lines == [f"PASS  {name}" for name, _ in rules.CHECKS] + ["8 checks, 0 failed"]
+    assert lines == [f"PASS  {name}" for name, _ in rules.CHECKS] + ["9 checks, 0 failed"]
 
 
 def test_sec4_open_ssh_port_is_printed_and_fails_the_run():
@@ -57,7 +57,7 @@ def test_sec4_open_ssh_port_is_printed_and_fails_the_run():
     assert status == 1
     position = lines.index("FAIL  Firewall")
     assert "TCP 443" in lines[position + 1]
-    assert lines[-1] == "8 checks, 1 failed"
+    assert lines[-1] == "9 checks, 1 failed"
 
 
 def test_missing_server_fails_its_checks_and_the_others_still_run():
@@ -77,7 +77,7 @@ def test_missing_server_fails_its_checks_and_the_others_still_run():
     assert status == 1
     assert "PASS  Budget alerts" in lines
     assert "FAIL  AWS agent" in lines
-    assert lines[-1] == "8 checks, 5 failed"
+    assert lines[-1] == "9 checks, 5 failed"
 
 
 def test_aws_error_shows_only_its_code_and_not_its_message():
