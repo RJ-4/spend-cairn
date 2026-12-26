@@ -22,6 +22,12 @@
       "Effect": "Allow",
       "Action": ["ssm:GetParameter", "ssm:GetParameters", "ssm:GetParametersByPath"],
       "Resource": "arn:aws:ssm:ap-south-1:*:parameter/spend-cairn/*"
+    },
+    {
+      "Sid": "SendOurAlerts",
+      "Effect": "Allow",
+      "Action": "sns:Publish",
+      "Resource": "arn:aws:sns:ap-south-1:*:spend-cairn-alerts"
     }
   ]
 }

@@ -150,7 +150,22 @@ check() {
   return 1
 }
 
-# Downloads the images, starts or updates the containers and checks them.
+# Installs the daily certificate check, or updates it: the timer and what it runs.
+# Parameters: none.
+# Returns: 0. Fails: when the files cannot be copied or the timer not started.
+install_certificate_check() {
+  local folder
+  folder=$(dirname "$COMPOSE_FILE")
+  install -m 0644 "$folder/spend-cairn-certificate.service" \
+    "$folder/spend-cairn-certificate.timer" /etc/systemd/system/
+  systemctl daemon-reload
+  systemctl enable --quiet spend-cairn-certificate.timer
+  systemctl restart spend-cairn-certificate.timer
+  say "daily certificate check: installed"
+}
+
+# Downloads the images, starts or updates the containers, installs the
+# certificate check and checks the containers.
 # Parameters: none.
 # Returns: 0 when every check passes. Fails: with 1 otherwise.
 main() {
@@ -174,6 +189,7 @@ main() {
   # Caddy reads its file only when it starts, and Compose does not see that the
   # file changed.
   compose up --detach --no-deps --force-recreate caddy 2>&1 | hide
+  install_certificate_check
 
   local failed=0
   check "backend" ai_sees_healthy http://api:8080/actuator/health || failed=1

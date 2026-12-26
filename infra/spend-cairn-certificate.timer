@@ -1,0 +1,11 @@
+# Starts the certificate check every day, at 9:30 in India.
+[Unit]
+Description=Daily check of SpendCairn's certificate
+
+[Timer]
+OnCalendar=*-*-* 04:00:00 UTC
+# Runs a missed check after the server was off.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

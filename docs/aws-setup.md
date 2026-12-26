@@ -77,7 +77,9 @@ The role is what the server may do in AWS. It gets no stored keys.
 3. Name: `spend-cairn-server`. Add the tag. Create it.
 4. Open the role, **Add permissions → Create inline policy → JSON**, paste the contents of [`infra/server-role-policy.json`](../infra/server-role-policy.json), and name it `spend-cairn-server`.
 
-The policy lets the server download our images and read our secrets. The `*` in its two addresses stands for the account number, so that it does not appear in the repository.
+The policy lets the server download our images, read our secrets and send alerts to our topic. The `*` in its addresses stands for the account number, so that it does not appear in the repository.
+
+**When the policy file changes:** open the role, open the inline policy `spend-cairn-server`, choose **Edit** and **JSON**, replace everything with the file's new contents, and save.
 
 **Secrets** are kept in **Parameter Store**, under `/spend-cairn/`. Section 9 creates them.
 
@@ -225,7 +227,7 @@ The server's alerts go to an email address through a topic.
 
 Then, on the topic's page, **Create subscription**: protocol **Email**, endpoint your email address. Open the email from AWS and choose **Confirm subscription**. Without that, no alert arrives.
 
-Nothing publishes to the topic yet. The certificate check, the second half of step 1.3, will.
+The server's role may publish to this topic and to no other (section 3).
 
 ## 11. Start the app
 
@@ -247,13 +249,32 @@ sudo git -C /opt/spend-cairn pull
 sudo bash /opt/spend-cairn/infra/start.sh
 ```
 
-It worked if the last line is `spend-cairn-start: everything is running`, after four lines with `PASS`. It prints no account number, address or password, so you can copy all of it into a report. The containers start again by themselves after a restart of the server.
+It worked if the last line is `spend-cairn-start: everything is running`, after four lines with `PASS`. It also installs the daily certificate check (section 12). It prints no account number, address or password, so you can copy all of it into a report. The containers start again by themselves after a restart of the server.
 
 The database is created on the first start only, by [`infra/db-init.sh`](../infra/db-init.sh). If that fails, the backend cannot sign in, and a new start does not try again. The top of the file says how to recover.
 
 Caddy asks Let's Encrypt for the certificate on the first start, over port 443, and renews it by itself. It is kept in a Docker volume. Do not delete the volumes: one holds the database.
 
-## 12. Scan the ports
+## 12. The certificate alert
+
+The certificate lasts about 6 days, and Caddy renews it days before it ends. [`infra/check-certificate.sh`](../infra/check-certificate.sh) runs on the server every day at 9:30 in India. It sends an email to the topic's address when the certificate has fewer than 2 days left, or HTTPS does not answer. `start.sh` installs the timer. It cannot report a server that is down.
+
+**Test it** after section 11, in the server's **Session Manager window**, by asking for more days than a certificate lasts:
+
+```
+sudo systemd-run --quiet --wait --pipe bash /opt/spend-cairn/infra/check-certificate.sh 30
+```
+
+It worked if it ends with `alert sent` and the email arrives. To see when the timer runs next, and what the last daily check said:
+
+```
+systemctl list-timers spend-cairn-certificate.timer
+sudo journalctl -u spend-cairn-certificate -n 10 --no-pager
+```
+
+**When an alert arrives:** run `start.sh` again (section 11), which starts Caddy afresh, and then the test command without the `30`. If it still fails, look at Caddy's log with `sudo docker logs --tail 50 spend-cairn-caddy-1`. That log can hold the server's address, so remove it before you share any of it.
+
+## 13. Scan the ports
 
 This shows from outside that only port 443 is open (SEC-4). Run it on **your own PC**, in the folder of this repository, after section 11:
 
@@ -267,7 +288,7 @@ If port 443 stops answering on the way, it stops with `FAIL` and says that the c
 
 The script never prints the address, but what you typed stays on the screen. **Copy only the last two lines** into a report. [The script](../infra/scan-ports.ps1) must not be changed to hold the address.
 
-## 13. Check the settings
+## 14. Check the settings
 
 The script reads the settings and changes nothing. Open **CloudShell** (the terminal icon at the top of the console), with Mumbai selected. Do not use the server's Session Manager window: you cannot write in the folder it starts in, and the server's role may not read these settings. Run:
 
