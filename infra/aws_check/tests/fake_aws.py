@@ -28,6 +28,9 @@ class FakeAws:
         }
         self.tags_by_repository = {name: list(samples.TAGS) for name in self.repositories}
         self.policies_by_repository = {name: None for name in self.repositories}
+        self.lifecycle_by_repository = {
+            name: samples.lifecycle_policy() for name in self.repositories
+        }
         self.role_data = samples.role()
         self.attached = ["arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"]
         self.inline = {"spend-cairn-server": samples.policy()}
@@ -185,6 +188,20 @@ class FakeAws:
             KeyError: There is no such repository.
         """
         return self.policies_by_repository[name]
+
+    def lifecycle_policy(self, name):
+        """Reads a repository's lifecycle policy.
+
+        Args:
+            name: The repository's name.
+
+        Returns:
+            The policy text, or None.
+
+        Raises:
+            KeyError: There is no such repository.
+        """
+        return self.lifecycle_by_repository[name]
 
     def role(self, name):
         """Reads the role.

@@ -138,6 +138,47 @@ def repository(name):
     }
 
 
+def lifecycle_rule(count=5, tag_status="any", action="expire"):
+    """Makes the rule that removes old images.
+
+    Args:
+        count: How many images are kept.
+        tag_status: Which images the rule counts.
+        action: What happens to the others.
+
+    Returns:
+        One rule of an ECR lifecycle policy.
+
+    Raises:
+        Nothing.
+    """
+    return {
+        "rulePriority": 1,
+        "description": "Keep the newest images",
+        "selection": {
+            "tagStatus": tag_status,
+            "countType": "imageCountMoreThan",
+            "countNumber": count,
+        },
+        "action": {"type": action},
+    }
+
+
+def lifecycle_policy(*rules):
+    """Makes a repository's lifecycle policy, as text, which is how ECR sends it.
+
+    Args:
+        rules: The rules. Without any, the one rule of the guide.
+
+    Returns:
+        The policy as JSON text.
+
+    Raises:
+        Nothing.
+    """
+    return json.dumps({"rules": list(rules) or [lifecycle_rule()]})
+
+
 def role():
     """Makes the server's role, with the trust policy the console writes.
 

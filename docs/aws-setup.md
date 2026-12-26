@@ -50,6 +50,22 @@ The expected bill is $14 to $15, so the 50% alert normally arrives near the end 
 
 Then add the tag to each repository.
 
+### Keep only the newest 5 images
+
+Without this rule, every release adds to the storage bill. In each of the two repositories: **Actions → Lifecycle policies → Edit test rules → Create rule**
+
+| Setting | Value | Reason |
+|---|---|---|
+| Rule priority | `1` | It is the only rule |
+| Rule description | `Keep the newest 5 images` | |
+| Image status | **Any** | |
+| Match criteria | **Image count**, `5` | The version in use and 4 earlier ones |
+| Rule action | **Expire** | It deletes the older images |
+
+Choose **Save and run test**. The list of matching images must not contain any of your newest 5. Then choose **Apply as lifecycle policy**. AWS deletes older images within 24 hours.
+
+ECR counts by when an image was stored, not by what the server runs. After 5 releases without a deployment, the running version would be deleted from ECR, so deploy before that.
+
 ## 3. The server's role
 
 The role is what the server may do in AWS. It gets no stored keys.
