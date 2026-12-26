@@ -80,6 +80,7 @@ def change(path, value):
 SERVER = ("server_list", 0)
 RULE = ("groups", 0, "IpPermissions", 0)
 API = ("repositories", "spend-cairn-api")
+KEPT = ("lifecycle_by_repository", "spend-cairn-api")
 
 
 @pytest.mark.parametrize(
@@ -128,6 +129,26 @@ API = ("repositories", "spend-cairn-api")
         (rules.check_images, (*API, "encryptionConfiguration"), {"encryptionType": "KMS"}, "AES"),
         (rules.check_images, ("policies_by_repository", "spend-cairn-api"), "{}", "others access"),
         (rules.check_images, ("tags_by_repository", "spend-cairn-ai"), [], "tag"),
+        (rules.check_images, KEPT, None, "newest 5"),
+        (rules.check_images, KEPT, samples.lifecycle_policy(samples.lifecycle_rule(10)), "newest 5"),
+        (
+            rules.check_images,
+            KEPT,
+            samples.lifecycle_policy(samples.lifecycle_rule(tag_status="untagged")),
+            "newest 5",
+        ),
+        (
+            rules.check_images,
+            KEPT,
+            samples.lifecycle_policy(samples.lifecycle_rule(action="transition")),
+            "newest 5",
+        ),
+        (
+            rules.check_images,
+            KEPT,
+            samples.lifecycle_policy(samples.lifecycle_rule(), samples.lifecycle_rule(1)),
+            "newest 5",
+        ),
         (
             rules.check_role,
             ("attached",),

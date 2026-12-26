@@ -20,7 +20,7 @@ flowchart TB
     family["<b>Phones of family and friends</b><br/>each update installed by hand<br/>(from R2)"]
 
     subgraph aws["AWS, Mumbai: created by hand in the console"]
-        ecr[("<b>ECR</b><br/>server images")]
+        ecr[("<b>ECR</b><br/>server images,<br/>the newest 5 of each")]
         ec2["<b>EC2 server</b><br/>1. pull the images named in Compose<br/>2. run database migrations<br/>3. restart the containers"]
     end
 

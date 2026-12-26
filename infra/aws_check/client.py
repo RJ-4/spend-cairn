@@ -216,6 +216,25 @@ class AwsAccount:
                 return None
             raise
 
+    def lifecycle_policy(self, name):
+        """Reads the rules that remove an image repository's old images.
+
+        Args:
+            name: The repository's name.
+
+        Returns:
+            The lifecycle policy as text, or None if the repository has none.
+
+        Raises:
+            ClientError, BotoCoreError: See the class.
+        """
+        try:
+            return self._ecr.get_lifecycle_policy(repositoryName=name)["lifecyclePolicyText"]
+        except ClientError as error:
+            if error.response["Error"]["Code"] == "LifecyclePolicyNotFoundException":
+                return None
+            raise
+
     def role(self, name):
         """Reads a role, with its trust policy and tags.
 

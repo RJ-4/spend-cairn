@@ -543,10 +543,11 @@ Both are workflows that you start with GitHub's "Run workflow" button. Only peop
 1. **Release,** in `spend-cairn-api` and `spend-cairn-ai`: the workflow takes the code from `main`, repeats the checks above, works out the next version number, stores the image in Amazon's registry (ECR) and tags the commit. Its summary shows the new version. If a check fails, nothing is stored and no number is used.
    - **Version number:** one higher than the latest Git tag, starting at `0.1.0`. After `1.2.3`, a patch (the default) gives `1.2.4`, a minor change `1.3.0` and a major change `2.0.0`. You choose the kind from a list. The backend and the AI service are numbered separately.
    - A version is used only once, so it always means the same image.
+   - ECR keeps the newest 5 images of each service and deletes older ones, to limit the storage cost.
 2. **Choose the versions:** a pull request in `spend-cairn` puts the new version into the Compose file.
 3. **Deploy,** in `spend-cairn`: the server pulls the image versions named in the Compose file on `main`, runs database migrations and restarts. Expect a short interruption. Pressing the button is your approval, so there is no second approval step.
 
-The Compose file names exact image versions, so Git records which backend, AI service and settings ran together. **To roll back,** run Deploy with an earlier commit from `main`, which restores all three. The database is not rolled back. Each migration must therefore also work with the previous version of the backend.
+The Compose file names exact image versions, so Git records which backend, AI service and settings ran together. **To roll back,** run Deploy with an earlier commit from `main`, which restores all three, as long as ECR still has those images. The database is not rolled back. Each migration must therefore also work with the previous version of the backend.
 
 - **AWS access:** both workflows use short-lived AWS access instead of stored keys, and only from `main`. Release can only store images. Deploy can only start the deployment on our server, through Systems Manager Run Command, because there is no SSH.
 - **Public logs:** anyone can read the workflow logs. They must not contain secrets, the server's address or output from the containers.

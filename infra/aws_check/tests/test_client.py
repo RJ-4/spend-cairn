@@ -173,7 +173,7 @@ def test_empty_answers_become_empty_values(stubbed):
 
 
 def test_repository_parts_are_read(stubbed):
-    """A repository's settings and tags are read, and no policy means None.
+    """A repository's settings and tags are read, and a missing policy means None.
 
     Args:
         stubbed: The account and its Stubbers.
@@ -204,6 +204,12 @@ def test_repository_parts_are_read(stubbed):
     )
     ecr.add_client_error("get_repository_policy", "AccessDeniedException", expected_params=name)
 
+    text = samples.lifecycle_policy()
+    missing = "LifecyclePolicyNotFoundException"
+    ecr.add_response("get_lifecycle_policy", {"lifecyclePolicyText": text}, name)
+    ecr.add_client_error("get_lifecycle_policy", missing, expected_params=name)
+    ecr.add_client_error("get_lifecycle_policy", "AccessDeniedException", expected_params=name)
+
     assert aws.repository("spend-cairn-api") == repository
     assert aws.repository_tags(repository["repositoryArn"]) == samples.TAGS
     assert aws.repository_policy("spend-cairn-api") == "{}"
@@ -211,6 +217,10 @@ def test_repository_parts_are_read(stubbed):
     # Any other error must not look like "no policy".
     with pytest.raises(ClientError):
         aws.repository_policy("spend-cairn-api")
+    assert aws.lifecycle_policy("spend-cairn-api") == text
+    assert aws.lifecycle_policy("spend-cairn-api") is None
+    with pytest.raises(ClientError):
+        aws.lifecycle_policy("spend-cairn-api")
 
 
 def test_role_and_its_policies_are_read(stubbed):

@@ -7,6 +7,8 @@ address, account number or name can appear in the output.
 
 from __future__ import annotations
 
+import json
+
 from client import TAG_KEY, TAG_VALUE
 
 SERVER_NAME = "spend-cairn-server"
@@ -17,6 +19,7 @@ IMAGE_NAME = "/ubuntu-resolute-26.04-arm64-server-"
 UBUNTU_VERSION = "26.04"
 DISK_GIB = 20
 REPOSITORIES = ("spend-cairn-api", "spend-cairn-ai")
+KEPT_IMAGES = 5
 AGENT_POLICY = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
 BUDGET_NAME = "spend-cairn-monthly"
 BUDGET_USD = 29
@@ -187,7 +190,7 @@ def check_agent(aws, expected_policy):
 
 
 def check_images(aws, expected_policy):
-    """Checks that both image repositories exist and are private.
+    """Checks both image repositories: private, and only the newest images are kept.
 
     Args:
         aws: The AWS account to read.
@@ -213,6 +216,10 @@ def check_images(aws, expected_policy):
             (
                 _tagged(aws.repository_tags(repository["repositoryArn"])),
                 f"{name}: it does not have the tag",
+            ),
+            (
+                _keeps_newest_images(aws.lifecycle_policy(name)),
+                f"{name}: there is no rule that keeps exactly the newest {KEPT_IMAGES} images",
             ),
         )
     return problems
@@ -374,6 +381,32 @@ def _is_https_from_anywhere(rule):
         and not rule.get("Ipv6Ranges")
         and not rule.get("PrefixListIds")
         and not rule.get("UserIdGroupPairs")
+    )
+
+
+def _keeps_newest_images(policy_text):
+    """Tells whether a lifecycle policy removes all but the newest images.
+
+    The rule's number and description are not compared, because they change nothing.
+
+    Args:
+        policy_text: The policy as JSON text, or None if there is none.
+
+    Returns:
+        True if its only rule expires every image beyond the newest KEPT_IMAGES.
+
+    Raises:
+        ValueError: The text is not JSON.
+    """
+    found = json.loads(policy_text).get("rules", []) if policy_text else []
+    if len(found) != 1:
+        return False
+    selection = found[0].get("selection", {})
+    return (
+        selection.get("tagStatus") == "any"
+        and selection.get("countType") == "imageCountMoreThan"
+        and selection.get("countNumber") == KEPT_IMAGES
+        and found[0].get("action", {}).get("type") == "expire"
     )
 
 
