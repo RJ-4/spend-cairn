@@ -138,8 +138,8 @@ The repositories are public, so all proof uses made-up data and contains no secr
 
 ### Phase 2. Login
 
-- [ ] **2.1 Users, expenses table and row security** (`api`)
-  - Build: the tables for users, logins, sessions and expenses, the two database accounts, and row-level security.
+- [ ] **2.1 Users, expenses table and row security** (`api`, `shared`)
+  - Build: the tables for users, logins, sessions and expenses, the two database accounts, and row-level security. Migrations run as `sc_owner`, which may not create accounts, so on the server `start.sh` creates `sc_app` before it starts the backend. It does this as `postgres`, inside the database's container, with the password from Parameter Store, and it must be safe to repeat. The backend's CI and README create the account too.
   - Proof: with two users, SQL without a user filter returns only the current user's rows, and no rows if no user is set. A reused connection does not keep the previous user.
 - [ ] **2.2 Google login on the server** (`api`) AUTH-1, AUTH-2, AUTH-3
   - Build: one-time value, token checks, and the list of allowed emails.

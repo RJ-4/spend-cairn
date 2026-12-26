@@ -249,6 +249,8 @@ sudo bash /opt/spend-cairn/infra/start.sh
 
 It worked if the last line is `spend-cairn-start: everything is running`, after four lines with `PASS`. It prints no account number, address or password, so you can copy all of it into a report. The containers start again by themselves after a restart of the server.
 
+The database is created on the first start only, by [`infra/db-init.sh`](../infra/db-init.sh). If that fails, the backend cannot sign in, and a new start does not try again. The top of the file says how to recover.
+
 Caddy asks Let's Encrypt for the certificate on the first start, over port 443, and renews it by itself. It is kept in a Docker volume. Do not delete the volumes: one holds the database.
 
 ## 12. Scan the ports
@@ -259,7 +261,11 @@ This shows from outside that only port 443 is open (SEC-4). Run it on **your own
 powershell -ExecutionPolicy Bypass -File infra\scan-ports.ps1
 ```
 
-It asks for the address: give the Elastic IP, from **EC2 → Elastic IPs**. It tries all TCP ports, which takes several minutes, and ends with `PASS: only port 443 is open.` The output does not contain the address. [The script](../infra/scan-ports.ps1) must not be changed to hold it.
+It asks for the address: give the Elastic IP, from **EC2 → Elastic IPs**. It tries all TCP ports, which takes about 10 to 15 minutes, so keep the PC awake and connected. It ends with `PASS: only port 443 is open.`
+
+If port 443 stops answering on the way, it stops with `FAIL` and says that the connection was lost. Then run it again.
+
+The script never prints the address, but what you typed stays on the screen. **Copy only the last two lines** into a report. [The script](../infra/scan-ports.ps1) must not be changed to hold the address.
 
 ## 13. Check the settings
 

@@ -4,12 +4,16 @@ Tries every TCP port of the server from this PC and names the open ones.
 
 .DESCRIPTION
 The proof of SEC-4: from outside, only port 443 answers. It does not try UDP.
+A port that does not answer looks the same when the network is gone, so after
+each group of ports, port 443 is tried again. If it stops answering, the scan
+stops with FAIL. Trying all ports takes about 10 to 15 minutes. Keep the PC awake.
 Run it on your own PC, in the repository's folder:
 
     powershell -ExecutionPolicy Bypass -File infra\scan-ports.ps1
 
 It asks for the address. Never write the address into this file, because the
-repository is public. The output does not contain it.
+repository is public. The script never prints it, but what you type stays on the
+screen, so copy only the last two lines into a chat.
 
 .PARAMETER Address
 The server's public IPv4 address, which is the Elastic IP.
@@ -21,8 +25,8 @@ The first port to try.
 The last port to try.
 
 .OUTPUTS
-The open ports and PASS or FAIL. Exit status 0 when port 443 is the only open
-one, 1 otherwise.
+Two lines: the open ports, and PASS or FAIL. Exit status 0 when port 443 is the
+only open one and kept answering, 1 otherwise.
 
 .NOTES
 Throws when the address is not an IP address.
@@ -40,8 +44,23 @@ $ErrorActionPreference = 'Stop'
 $batchSize = 500
 $timeoutMs = 2000
 
+# Tries one port once.
+# Parameters: the port. Reads $ip and $timeoutMs.
+# Returns: $true when it answers in time, $false otherwise. Throws: never.
+function Test-Port([int] $Port) {
+    $client = New-Object System.Net.Sockets.TcpClient
+    try {
+        return $client.ConnectAsync($ip, $Port).Wait($timeoutMs)
+    } catch {
+        return $false
+    } finally {
+        $client.Close()
+    }
+}
+
 $ip = [System.Net.IPAddress]::Parse($Address.Trim())
 $open = @()
+$lost = $false
 
 for ($start = $From; $start -le $To; $start += $batchSize) {
     $end = [Math]::Min($start + $batchSize - 1, $To)
@@ -63,12 +82,22 @@ for ($start = $From; $start -le $To; $start += $batchSize) {
         if ($attempt.Task.Status -eq 'RanToCompletion') { $open += $attempt.Port }
         $attempt.Client.Close()
     }
+
+    if ($open -contains 443 -and -not (Test-Port 443)) {
+        $lost = $true
+        break
+    }
 }
 Write-Progress -Activity 'Scanning' -Completed
 
 $list = if ($open) { $open -join ', ' } else { 'none' }
-Write-Output "Scanned ports $From to $To. Open: $list"
+$last = if ($lost) { $end } else { $To }
+Write-Output "Scanned ports $From to $last. Open: $list"
 
+if ($lost) {
+    Write-Output 'FAIL: port 443 stopped answering, so the connection was lost and the scan proves nothing.'
+    exit 1
+}
 if ($open.Count -eq 1 -and $open[0] -eq 443) {
     Write-Output 'PASS: only port 443 is open.'
     exit 0

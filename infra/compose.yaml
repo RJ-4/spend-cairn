@@ -54,13 +54,15 @@ services:
     restart: unless-stopped
     mem_limit: 256m
     environment:
-      POSTGRES_USER: sc_owner
-      POSTGRES_DB: spendcairn
-      # Read only when the database is first created.
+      # Read only when the database is first created: db-init.sh gives this password
+      # to sc_owner. The image also insists on one for its superuser, postgres, and
+      # db-init.sh then removes that one.
       POSTGRES_PASSWORD: ${DB_OWNER_PASSWORD:?}
     volumes:
       # From PostgreSQL 18 on, the data is in a folder of the major version below this one.
       - db-data:/var/lib/postgresql
+      # Creates sc_owner and the database, the first time only.
+      - ./db-init.sh:/docker-entrypoint-initdb.d/db-init.sh:ro
     healthcheck:
       # Over the network only, because the first setup also answers locally.
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "sc_owner", "-d", "spendcairn"]

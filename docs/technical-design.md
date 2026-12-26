@@ -260,7 +260,7 @@ CREATE POLICY own_rows ON expense
 
 The value is set with `set_config('app.user_id', ?, true)`, which lasts for one transaction only. A reused connection therefore cannot carry over another user.
 
-**Database accounts:** `sc_owner` owns the tables and runs migrations. `sc_app` is used by the application and cannot bypass row security.
+**Database accounts:** `sc_owner` owns the tables and runs migrations. `sc_app` is used by the application and cannot bypass row security. Neither is a superuser. On the server, `infra/db-init.sh` creates `sc_owner` with the database, and PostgreSQL's own superuser `postgres` has no password, so it works only from inside the database's container.
 
 A few tasks need data across users. Each is a narrow database function owned by `sc_owner` that returns only what is listed:
 

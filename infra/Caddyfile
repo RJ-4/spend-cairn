@@ -1,5 +1,15 @@
 # HTTPS for the server's bare IP address (docs/technical-design.md section 11).
 # start.sh gives SERVER_ADDRESS.
+# What no log may hold (SEC-6): the caller's address, headers and query string.
+(private) {
+	request>remote_ip delete
+	request>remote_port delete
+	request>client_ip delete
+	request>headers delete
+	request>uri regexp "\?.*" ""
+	error regexp "[0-9]{1,3}(\.[0-9]{1,3}){3}" "ADDRESS"
+}
+
 {
 	# Apps do not name the server when they connect to an IP address, so Caddy must be
 	# told which certificate to use.
@@ -8,17 +18,25 @@
 	# Port 80 is closed, so there is nothing to redirect from.
 	auto_https disable_redirects
 
-	# Errors are logged without the caller's address, headers or query string (SEC-6).
-	# There is no access log.
+	# There is no access log. Errors are logged in two parts.
 	log default {
+		exclude http.log.error http.stdlib
 		format filter {
 			wrap json
-			request>remote_ip delete
-			request>remote_port delete
-			request>client_ip delete
-			request>headers delete
-			request>uri regexp "\?.*" ""
-			error regexp "[0-9]{1,3}(\.[0-9]{1,3}){3}" "ADDRESS"
+			import private
+		}
+	}
+	# A failed request, or a crash while serving one. Their message is the error's own
+	# text, which can hold the caller's address and which a filter cannot change, so
+	# it is left out. That also leaves out why a request failed. The status, path and
+	# place in Caddy's code stay.
+	log requests {
+		include http.log.error http.stdlib
+		format filter {
+			wrap json {
+				message_key ""
+			}
+			import private
 		}
 	}
 }
