@@ -86,6 +86,7 @@ gitleaks git --redact --no-banner --verbose .
 
 - The shell scripts in `infra/` have no automated test and no coverage, because they install and start software on the server. They are proven by running them there.
 - What a script prints on the server is copied into chats, so hide account numbers and addresses, also in Docker's errors and logs.
+- The server's sign-in to ECR is set up in `/root/.docker`, so a script that runs Docker there sets `HOME=/root`.
 - Above each shell function, a comment gives its purpose, parameters, what it returns and when it fails.
 - With every command for the owner, say where it runs: CloudShell or the server's Session Manager window. They look alike, and the check script was once run on the server.
 - Python follows the docstring rule in `spend-cairn-ai/AGENTS.md`.
