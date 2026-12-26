@@ -12,7 +12,7 @@ flowchart TB
         services["<b>spend-cairn-api, spend-cairn-ai</b><br/>secret check, build, tests,<br/>Semgrep, Trivy, ARM image<br/>(built, but not stored)"]
         shared["<b>spend-cairn</b><br/>secret check, ShellCheck,<br/>check script tests,<br/>Semgrep, Trivy"]
         release["<b>Release button</b>, in each of the two<br/>repeats the checks on main,<br/>sets the next version number,<br/>stores the image, tags the commit"]
-        deploy["<b>Deploy button</b>, in spend-cairn<br/>uses the Compose file on main,<br/>or an earlier commit to roll back"]
+        deploy["<b>Deploy button</b>, in spend-cairn<br/>deploys main and tags it,<br/>or an earlier tag to roll back"]
     end
 
     apk["<b>Build signed APK</b>, on the owner's PC<br/>the signing key is never in GitHub"]
@@ -54,7 +54,7 @@ flowchart TB
 - **A failed check stops the change.** Critical or high findings from Semgrep or Trivy count as failures, except those in a server image that have no fix yet.
 - **Release and Deploy** run only when the owner starts them. Pressing Deploy is the approval.
 - **AWS resources** are created by the owner in the console, from a written guide. A read-only script then checks the important settings ([decision 0005](../decisions/0005-aws-console-instead-of-terraform.md)).
-- **Rollback:** run Deploy with an earlier commit. This restores the image versions and settings, but not the database. Each migration must therefore also work with the previous version of the backend.
+- **Rollback:** run Deploy with an earlier tag of `spend-cairn`. This restores the image versions and settings, but not the database. Each migration must therefore also work with the previous version of the backend.
 - **Workflow logs are public.** They must not contain secrets or the server's address.
 - **There is no test server.** Development and tests run on the PC and in the pipelines.
 - **The app has no automatic release.** The pipeline only checks it, because the signing key stays out of GitHub.

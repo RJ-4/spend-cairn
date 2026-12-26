@@ -11,7 +11,7 @@
 - A Release button, and a Deploy button where the version is chosen when pressing it.
 - The same two buttons, but the versions are written in the Compose file.
 
-**Decision:** the third. Release stores an image under a version number. A pull request puts that version into the Compose file. Deploy uses the Compose file on `main`, or an earlier commit to roll back.
+**Decision:** the third. Release stores an image under a version number. A pull request puts that version into the Compose file. Deploy uses the Compose file on `main`, or an earlier version tag to roll back (see below).
 - Git records which backend, AI service and settings ran together, and a rollback restores all three. The cost is one small pull request for each release.
 - Only the owner starts a deployment, so pressing the button is the approval.
 - Deploy reaches the server through Systems Manager Run Command, so no port has to be opened.
@@ -46,6 +46,32 @@ Putting the new version into the Compose file stays a pull request made by hand.
 **Options:** rely on GitHub's rule that only people with write access can run a workflow, check the user name in the workflow, or ask for the owner's approval through a GitHub environment.
 
 **Decision:** rely on the write access, which only the owner has. A name check in the workflow would not stop a collaborator, who could merge its removal. Before anyone is added as a collaborator, put both workflows behind an environment that needs the owner's approval, and let AWS trust only that environment.
+
+## How a rollback names a version
+
+*Added on 26 December 2026.*
+
+**Problem:** a rollback needs a way to say which version to go back to, and it must restore the backend, the AI service and the settings that worked together.
+
+**Options:** a commit ID, the two services' release tags, or tags of `spend-cairn`.
+
+**Decision:** tags of `spend-cairn`, such as `v0.1.0`, which Deploy creates after a successful deployment.
+- One tag names both service versions and the Compose and Caddy settings, and every tag has run on the server.
+- Choosing the two services' tags would remove the pull request for each release, but Git would no longer record a working pair, and the settings would not be rolled back.
+- A commit ID restores the same, but is hard to find and says nothing about whether it ever ran.
+- These tags are numbered apart from the services' tags, so `v0.1.1` of `spend-cairn` can hold version `0.1.2` of the backend.
+
+## What GitHub may run on the server
+
+*Added on 26 December 2026.*
+
+**Problem:** Run Command runs commands as root, and the workflow is in a public repository.
+
+**Options:** let GitHub's role use AWS's document `AWS-RunShellScript`, or a document of our own.
+
+**Decision:** our own document, `spend-cairn-deploy`, which accepts only a commit's ID.
+- With `AWS-RunShellScript`, anyone who took over the role could run anything on the server. With ours they can only deploy a commit of `main`.
+- The price: the document is one more thing to create by hand, and to update in the console when its file changes. It therefore only fetches and runs `infra/deploy.sh` from `main`, so it rarely changes.
 
 ## How the server signs in to ECR
 
