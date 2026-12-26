@@ -51,7 +51,7 @@ flowchart TB
 
 **Colours:** yellow happens on the owner's PC, blue on GitHub and orange on AWS. Green is a phone. Dotted arrows are steps that a person starts by hand.
 
-- **A failed check stops the change.** Critical or high findings from Semgrep or Trivy count as failures.
+- **A failed check stops the change.** Critical or high findings from Semgrep or Trivy count as failures, except those in a server image that have no fix yet.
 - **Release and Deploy** run only when the owner starts them. Pressing Deploy is the approval.
 - **AWS resources** are created by the owner in the console, from a written guide. A read-only script then checks the important settings ([decision 0005](../decisions/0005-aws-console-instead-of-terraform.md)).
 - **Rollback:** run Deploy with an earlier commit. This restores the image versions and settings, but not the database. Each migration must therefore also work with the previous version of the backend.
