@@ -600,7 +600,7 @@ You want to follow the code and architecture closely, so every change is made in
 2. **One idea per change,** small enough to read in one sitting.
 3. **After coding:** a summary, how to run it yourself, and the test results.
 4. **You review the diff. Nothing is committed, pushed or deployed until you say so.**
-5. **Every change reaches `main` through a pull request.** It is made on its own branch, and you merge it on GitHub once the checks pass. In all four repositories, a GitHub rule named "Protect main" blocks direct pushes, for the owner too.
+5. **Every change has a GitHub issue and reaches `main` through a pull request.** All issues are in `spend-cairn` ([decision 0006](decisions/0006-track-changes-as-github-issues.md)). The change is made on its own branch, and you merge it on GitHub once the checks pass. In all four repositories, a GitHub rule named "Protect main" blocks direct pushes, for the owner too.
 6. Commit messages explain the reason, not just the change.
 7. Important choices get a short note in `docs/decisions/`: the problem, the options and the decision.
 8. This design is updated together with any change that affects it. The code and the design are in different repositories, so this takes two pull requests, reviewed together. Each one mentions the other.
