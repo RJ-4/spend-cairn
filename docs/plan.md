@@ -128,7 +128,7 @@ The repositories are public, so all proof uses made-up data and contains no secr
   - Build: the real version uses the server's address over HTTPS only. The address is set on the PC, not in Git. Until step 5.6 creates the signing key, this version is signed with the PC's debug key. It must be uninstalled once before the app from step 5.6 is installed.
   - Owner: install it on the phone and turn Wi-Fi off.
   - Proof: it connects from a real phone on mobile data. A test shows that plain HTTP is refused.
-- [x] **1.6 First memory reading** (`shared`)
+- [x] **1.6 First memory reading** (`shared`): [shared#91](https://github.com/RJ-4/spend-cairn/pull/91)
   - Build: nothing. The memory that each container uses without load is read on the server. A load test would say little now, because only the health check can be called, so the first one is step 5.4.
   - Owner: run the agent's commands on the server, which show memory, swap and restarts. Repeat them on 31 December, with the certificate check of step 1.3, to see whether memory use has grown.
   - Proof: every container uses less than 80% of its limit, and none was restarted or stopped for lack of memory. The numbers are in design section 1.2.
