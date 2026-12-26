@@ -2,7 +2,7 @@
 
 *Last updated: 26 December 2026.*
 
-**Current position:** Phase 0 is complete. Step 1.1 is waiting for its proof. The [setup guide](aws-setup.md) and the start script are in ([#15](https://github.com/RJ-4/spend-cairn/pull/15)), and the owner has followed the guide: the setup finished and Session Manager opens the server. The owner has a separate admin user with MFA, and no free tier. Next: the owner runs the check script (guide section 8). 1.1 is ticked when it shows no failure. Still to record from the setup log: whether AWS's agent came with Ubuntu 26.04 ([decision 0003](decisions/0003-release-deployment-and-server.md)).
+**Current position:** Phase 0 is complete. Step 1.1 is waiting for its proof. The [setup guide](aws-setup.md) and the start script are in ([#15](https://github.com/RJ-4/spend-cairn/pull/15)), and the owner has followed the guide: the setup finished and Session Manager opens the server. The owner has a separate admin user with MFA, and no free tier. The check script is in ([#71](https://github.com/RJ-4/spend-cairn/pull/71)). Next: the owner runs it (guide section 8). 1.1 is ticked when it shows no failure. AWS's agent came with Ubuntu 26.04 ([decision 0003](decisions/0003-release-deployment-and-server.md)).
 
 - AWS is set up by hand in the console, without Terraform ([decision 0005](decisions/0005-aws-console-instead-of-terraform.md)). Phase 1 lists what the owner and the agent each do.
 - Releases and deployments follow [decision 0003](decisions/0003-release-deployment-and-server.md).

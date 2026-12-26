@@ -35,7 +35,7 @@ Putting the new version into the Compose file stays a pull request made by hand.
 **Decision:** Ubuntu 26.04 LTS.
 - It installs security updates by default. Amazon Linux 2023 does not, and stays on a fixed set of package versions until someone changes it.
 - Docker's official packages for Ubuntu include Docker Compose. Amazon Linux needs a manual installation.
-- Still to check in step 1.1: that AWS's agent is preinstalled on 26.04. If it is not, we install it.
+- Checked in step 1.1: AWS's agent comes preinstalled on 26.04, as a snap. The start script still installs it if it is ever missing.
 
 ## Where the Terraform state is kept
 
