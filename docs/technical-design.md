@@ -281,7 +281,7 @@ A few tasks need data across users. Each is a narrow database function owned by 
 
 ## 4. API for the app
 
-JSON over HTTPS under `/api/v1`. Amounts are rupees as text with at most 2 decimals, such as `"500.50"`, so that no JSON library reads them as floating-point numbers. Dates are `YYYY-MM-DD`. Errors use the standard problem format (RFC 9457, `application/problem+json`) with `title`, `status`, `detail`, a stable `code` and, for a refused form, a message per field. A request that cannot be read is `INVALID_REQUEST` (400). Other errors of the web framework use the name of their status, such as `NOT_FOUND`.
+JSON over HTTPS under `/api/v1`. Amounts are rupees as text with at most 2 decimals, such as `"500.50"`, so that no JSON library reads them as floating-point numbers. Dates are `YYYY-MM-DD`. Errors use the standard problem format (RFC 9457, `application/problem+json`) with `title`, `status`, `detail`, a stable `code` and, for a refused form, a message per field. A request that cannot be read is `INVALID_REQUEST` (400). Other errors of the web framework use the name of their status, such as `NOT_FOUND`. An error that nothing else handles is `INTERNAL_SERVER_ERROR` (500), with a fixed text that says nothing about the cause.
 
 | Method and path | Purpose |
 |---|---|
@@ -338,7 +338,7 @@ JSON over HTTPS under `/api/v1`. Amounts are rupees as text with at most 2 decim
 - **Token:** checked with Spring Security's JWT support and Google's published keys. It must be signed with RS256, name `accounts.google.com` or `https://accounts.google.com` as issuer, have the Web client ID as its only audience, not be expired or early (a minute's difference between clocks is allowed), and say that the email is verified.
 - **Account:** found by (`GOOGLE`, user ID), never by email. A changed email is stored with the same account. The display name starts as the Google name, cut to 50 characters, or "User" if Google sends none. Two first logins at the same moment create one account.
 - **Settings:** `SPENDCAIRN_GOOGLE_CLIENT_ID` and `SPENDCAIRN_ALLOWED_EMAILS` (separated by commas, case ignored). Both are empty by default, and then nobody can log in. On the server they come from Parameter Store.
-- **Google's keys out of reach:** the login fails as a server error (500), not as a bad token.
+- **Google's keys out of reach:** the login fails as a server error (500 `INTERNAL_SERVER_ERROR`), not as a bad token.
 
 This flow has no redirect to a web page, so **no domain is needed**. Setup in Google Cloud is free. We ask only for name, email and profile, for which Google does not require a list of test users. Without Google's brand check, the login screen may not show the app's name.
 
