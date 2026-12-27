@@ -156,7 +156,7 @@ An expense date cannot be in the future **[A]**.
 | ID | Requirement | Release |
 |---|---|---|
 | EXP-1 | Required: date (defaults to today), description (1-200 characters) and bill amount **[New: length]**. | R1 |
-| EXP-2 | Payment mode is one of cash, UPI, bank transfer, credit card, debit card, or wallet/gift card **[A]**. It is preselected with the mode the user used last, or UPI the first time, so it adds no extra step **[New]**. | R1 |
+| EXP-2 | Payment mode is one of cash, UPI, netbanking, credit card, debit card, prepaid card, or wallet/gift card **[A]**. It is preselected with the mode the user used last, or UPI the first time, so it adds no extra step **[New]**. | R1 |
 | EXP-3 | Collapsed by default: amount paid, expected back, notes (up to 1,000 characters) and category. | R1 |
 | EXP-4 | On a new expense, amount paid follows the bill amount until the user changes it. | R1 |
 | EXP-5 | Invalid values show a message next to the field, and nothing is saved. The server applies the same checks as the app. | R1 |
@@ -169,7 +169,7 @@ An expense date cannot be in the future **[A]**.
 
 ### 4.5 Categories and AI categorization
 
-Fixed categories: Groceries, Dining, Bills & recharges, Fuel & transport, Shopping, Entertainment, Health, Travel, Rent & home, Tax payments, Other.
+Fixed categories: Groceries, Dining, Bills & recharges, Fuel & transport, Shopping, Entertainment, Health, Insurance, Travel, Rent & home, Tax payments, Other.
 
 | ID | Requirement | Release |
 |---|---|---|

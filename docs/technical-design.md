@@ -263,7 +263,7 @@ CREATE POLICY own_rows ON expense
 
 The value is set with `set_config('app.user_id', ?, true)`, which lasts for one transaction only. A reused connection therefore cannot carry over another user.
 
-**Database accounts:** `sc_owner` owns the tables and runs migrations. `sc_app` is used by the application and cannot bypass row security. Neither is a superuser. On the server, `infra/db-init.sh` creates `sc_owner` with the database, and PostgreSQL's own superuser `postgres` has no password, so it works only from inside the database's container.
+**Database accounts:** `sc_owner` owns the tables and runs migrations. `sc_app` is used by the application and cannot bypass row security. Neither is a superuser. Until [#93](https://github.com/RJ-4/spend-cairn/issues/93), the server has no `sc_app` and its backend still connects as `sc_owner`. No migration creates `sc_app`, because `sc_owner` may not create accounts. On the server, `infra/db-init.sh` creates `sc_owner` with the database, and PostgreSQL's own superuser `postgres` has no password, so it works only from inside the database's container.
 
 A few tasks need data across users. Each is a narrow database function owned by `sc_owner` that returns only what is listed:
 
@@ -361,7 +361,7 @@ This flow has no redirect to a web page, so **no domain is needed**. Setup in Go
 1. The user saves an expense without a category. It is stored as Other with source `PENDING`, and the response returns at once.
 2. After the save is committed, a background task checks the daily limit and the monthly cap.
 3. Spring redacts the description and sends only that to the AI service.
-4. The AI service asks Claude for one of the 11 categories and whether it is sure. A fixed output schema prevents any other answer.
+4. The AI service asks Claude for one of the 12 categories and whether it is sure. A fixed output schema prevents any other answer.
 5. Spring saves the result only if nobody has chosen a category meanwhile (CAT-5):
 
 ```sql
