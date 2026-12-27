@@ -1,12 +1,10 @@
 # HTTPS for the server's bare IP address (docs/technical-design.md section 11).
 # start.sh gives SERVER_ADDRESS.
-# What no log may hold (SEC-6): the caller's address, headers and query string.
+# What no log may hold (SEC-6): the caller's address, and whatever a caller can write into a
+# request, so the whole request is left out: its address, host, method and headers.
+# .github/scripts/test_server_logs.sh checks this.
 (private) {
-	request>remote_ip delete
-	request>remote_port delete
-	request>client_ip delete
-	request>headers delete
-	request>uri regexp "\?.*" ""
+	request delete
 	error regexp "[0-9]{1,3}(\.[0-9]{1,3}){3}" "ADDRESS"
 }
 
@@ -28,8 +26,8 @@
 	}
 	# A failed request, or a crash while serving one. Their message is the error's own
 	# text, which can hold the caller's address and which a filter cannot change, so
-	# it is left out. That also leaves out why a request failed. The status, path and
-	# place in Caddy's code stay.
+	# it is left out. That also leaves out why a request failed. The status and the
+	# place in Caddy's code stay, and the backend logs the route of what reached it.
 	log requests {
 		include http.log.error http.stdlib
 		format filter {
