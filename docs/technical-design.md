@@ -385,7 +385,8 @@ A rollback to an earlier backend also brings back its notice. Users who accepted
 | `category` | `GROCERIES`, `DINING`, `BILLS_RECHARGES`, `FUEL_TRANSPORT`, `SHOPPING`, `ENTERTAINMENT`, `HEALTH`, `INSURANCE`, `TRAVEL`, `RENT_HOME`, `TAX_PAYMENTS` or `OTHER`. A sent one is stored with source `USER`. | `OTHER`, with source `DEFAULT` |
 
 - **Amounts** are JSON strings only: digits with at most 2 decimals, such as `"500"` or `"500.50"`. A JSON number, a sign, an exponent or a third decimal is refused.
-- **Characters** are counted as PostgreSQL counts them (code points). A NUL character is refused.
+- **Characters** are counted as PostgreSQL counts them (code points). A NUL character or half of a surrogate pair is refused, because neither can be stored as sent. Notes are not trimmed.
+- **Fields:** a field sent as `null` counts as not sent, and an unknown field is ignored. `id` has the usual 36-character form.
 
 | Request | Answer |
 |---|---|
