@@ -110,7 +110,7 @@ A short overview is below. Larger diagrams are in [architecture/](architecture/)
 | **"My expense" is calculated by the database**, in one generated column | The formula exists once, so screens cannot disagree (MON-10). |
 | **One query service produces every total** | Home, list, analysis and chat all use it. |
 | **Random session tokens stored on the server, not JWTs** | Blocking and "log out all" must work immediately. |
-| **Money is stored as whole paise** (`BIGINT`) | Exact in Kotlin, Java and SQL |
+| **Money is stored as exact decimals** (`numeric`, `BigDecimal`) | Exact, and readable in the database ([decision 0008](decisions/0008-money-as-exact-decimals.md)) |
 
 **Also considered:** storing everything only on the phone, with no server. It would cost almost nothing, but it loses data with the phone and removes the admin panel, a safe place for the AI key, and the Java and Python work you want to do.
 
@@ -205,38 +205,42 @@ CREATE TABLE login_session (
 );
 
 CREATE TABLE expense (
-  id                  uuid PRIMARY KEY,   -- created by the app (EXP-10)
-  user_id             uuid NOT NULL REFERENCES app_user ON DELETE CASCADE,
-  expense_date        date NOT NULL,
-  description         varchar(200) NOT NULL,
-  notes               varchar(1000),
-  payment_mode        text NOT NULL,
-  bill_paise          bigint NOT NULL,
-  paid_paise          bigint NOT NULL,
-  expected_back_paise bigint NOT NULL DEFAULT 0,
-  repayment_status    text,               -- PENDING, RECEIVED, NOT_COMING_BACK
-  category            text NOT NULL DEFAULT 'OTHER',
-  category_source     text NOT NULL,      -- USER, AI, PENDING, DEFAULT
-  ai_category         text,               -- what the AI chose, kept for CAT-9
-  version             int NOT NULL DEFAULT 0,
-  created_at          timestamptz NOT NULL DEFAULT now(),
-  updated_at          timestamptz NOT NULL DEFAULT now(),
+  id                   uuid PRIMARY KEY,   -- created by the app (EXP-10)
+  user_id              uuid NOT NULL REFERENCES app_user ON DELETE CASCADE,
+  expense_date         date NOT NULL,
+  description          varchar(200) NOT NULL,
+  notes                varchar(1000),
+  payment_mode         text NOT NULL,
+  bill_amount          numeric NOT NULL,
+  paid_amount          numeric NOT NULL,
+  expected_back_amount numeric NOT NULL DEFAULT 0,
+  repayment_status     text,               -- PENDING, RECEIVED, NOT_COMING_BACK
+  category             text NOT NULL DEFAULT 'OTHER',
+  category_source      text NOT NULL,      -- USER, AI, PENDING, DEFAULT
+  ai_category          text,               -- what the AI chose, kept for CAT-9
+  version              int NOT NULL DEFAULT 0,
+  created_at           timestamptz NOT NULL DEFAULT now(),
+  updated_at           timestamptz NOT NULL DEFAULT now(),
 
-  my_expense_paise bigint NOT NULL GENERATED ALWAYS AS (
-    CASE WHEN repayment_status = 'NOT_COMING_BACK' THEN paid_paise
-         ELSE paid_paise - expected_back_paise END) STORED,
-  pending_back_paise bigint NOT NULL GENERATED ALWAYS AS (
-    CASE WHEN repayment_status = 'PENDING' THEN expected_back_paise
+  my_expense_amount numeric NOT NULL GENERATED ALWAYS AS (
+    CASE WHEN repayment_status = 'NOT_COMING_BACK' THEN paid_amount
+         ELSE paid_amount - expected_back_amount END) STORED,
+  pending_back_amount numeric NOT NULL GENERATED ALWAYS AS (
+    CASE WHEN repayment_status = 'PENDING' THEN expected_back_amount
          ELSE 0 END) STORED,
 
-  CHECK (bill_paise > 0 AND bill_paise <= 10000000000),
-  CHECK (paid_paise BETWEEN 0 AND bill_paise),
-  CHECK (expected_back_paise BETWEEN 0 AND paid_paise),
-  CHECK ((expected_back_paise > 0) = (repayment_status IS NOT NULL))
+  CHECK (bill_amount = round(bill_amount, 2) AND paid_amount = round(paid_amount, 2)
+    AND expected_back_amount = round(expected_back_amount, 2)),
+  CHECK (bill_amount > 0 AND bill_amount <= 100000000),
+  CHECK (paid_amount BETWEEN 0 AND bill_amount),
+  CHECK (expected_back_amount BETWEEN 0 AND paid_amount),
+  CHECK ((expected_back_amount > 0) = (repayment_status IS NOT NULL))
 );
 CREATE INDEX ON expense (user_id, expense_date DESC, id DESC);
 CREATE INDEX ON expense (created_at) WHERE category_source = 'PENDING';
 ```
+
+Amounts are exact decimals in rupees, and the column names do not name a currency. The type is `numeric` without a fixed scale, because a scale would round a third decimal instead of refusing it ([decision 0008](decisions/0008-money-as-exact-decimals.md)).
 
 `CHECK` constraints also limit every text code to its allowed values. They are left out here for brevity.
 
@@ -263,7 +267,7 @@ CREATE POLICY own_rows ON expense
 
 The value is set with `set_config('app.user_id', ?, true)`, which lasts for one transaction only. A reused connection therefore cannot carry over another user.
 
-**Database accounts:** `sc_owner` owns the tables and runs migrations. `sc_app` is used by the application and cannot bypass row security. Neither is a superuser. On the server, `infra/db-init.sh` creates `sc_owner` with the database, and PostgreSQL's own superuser `postgres` has no password, so it works only from inside the database's container.
+**Database accounts:** `sc_owner` owns the tables and runs migrations. `sc_app` is used by the application and cannot bypass row security. Neither is a superuser. Until [#93](https://github.com/RJ-4/spend-cairn/issues/93), the server has no `sc_app` and its backend still connects as `sc_owner`. No migration creates `sc_app`, because `sc_owner` may not create accounts. On the server, `infra/db-init.sh` creates `sc_owner` with the database, and PostgreSQL's own superuser `postgres` has no password, so it works only from inside the database's container.
 
 A few tasks need data across users. Each is a narrow database function owned by `sc_owner` that returns only what is listed:
 
@@ -277,7 +281,7 @@ A few tasks need data across users. Each is a narrow database function owned by 
 
 ## 4. API for the app
 
-JSON over HTTPS under `/api/v1`. Amounts are whole paise, dates are `YYYY-MM-DD`. Errors use the standard problem format (RFC 9457) with a stable `code` and a message per field.
+JSON over HTTPS under `/api/v1`. Amounts are rupees as text with at most 2 decimals, such as `"500.50"`, so that no JSON library reads them as floating-point numbers. Dates are `YYYY-MM-DD`. Errors use the standard problem format (RFC 9457) with a stable `code` and a message per field.
 
 | Method and path | Purpose |
 |---|---|
@@ -361,7 +365,7 @@ This flow has no redirect to a web page, so **no domain is needed**. Setup in Go
 1. The user saves an expense without a category. It is stored as Other with source `PENDING`, and the response returns at once.
 2. After the save is committed, a background task checks the daily limit and the monthly cap.
 3. Spring redacts the description and sends only that to the AI service.
-4. The AI service asks Claude for one of the 11 categories and whether it is sure. A fixed output schema prevents any other answer.
+4. The AI service asks Claude for one of the 12 categories and whether it is sure. A fixed output schema prevents any other answer.
 5. Spring saves the result only if nobody has chosen a category meanwhile (CAT-5):
 
 ```sql
@@ -483,7 +487,7 @@ Text in expenses could try to give the AI instructions. The protection does not 
 **Structure:** each screen has a Compose UI and a ViewModel that holds its state. ViewModels get data from repositories, which call the API. There is no local database.
 
 - Every save, edit or delete makes the home, list and analysis data reload.
-- Amounts are converted from text to paise without floating-point numbers. The app repeats the server's checks for quick feedback, but the server decides.
+- Amounts are converted between text and `BigDecimal`, never through floating-point numbers. The app repeats the server's checks for quick feedback, but the server decides.
 - The real version allows only HTTPS. The test version may also use plain HTTP, but only to your PC. The server address is fixed when the APK is built, so changing it needs a new APK. The address is reserved in AWS, so it survives a server rebuild. It is given to the build as a Gradle property that is kept on the PC, so it is not in Git.
 - Until the app has its own signing key (plan step 5.6), the real version is signed with the PC's debug key, and only the owner's phone gets it.
 - From Android 17, reaching your PC over the local network needs the "nearby devices" permission. Only the test version declares and asks for it.
