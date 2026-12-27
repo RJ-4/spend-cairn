@@ -1,9 +1,11 @@
 # Everything that runs on the server (docs/technical-design.md section 2). Start it with
-# start.sh, which reads the four values that are never in Git:
+# start.sh, which reads the six values that are never in Git:
 #   REGISTRY           the address of our image storage, which holds the account number
 #   SERVER_ADDRESS     the server's public IP address
 #   DB_OWNER_PASSWORD  from Parameter Store, the password of sc_owner
 #   DB_APP_PASSWORD    from Parameter Store, the password of sc_app
+#   GOOGLE_CLIENT_ID   from Parameter Store, the "Web" client ID of the Google login
+#   ALLOWED_EMAILS     from Parameter Store, the addresses that may log in
 #
 # The memory limits are those of design section 1.2.
 
@@ -41,6 +43,9 @@ services:
       SPENDCAIRN_DB_PASSWORD: ${DB_APP_PASSWORD:?}
       SPENDCAIRN_DB_OWNER_USER: sc_owner
       SPENDCAIRN_DB_OWNER_PASSWORD: ${DB_OWNER_PASSWORD:?}
+      # The Google login (design section 5.1). Without both, nobody can log in.
+      SPENDCAIRN_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?}
+      SPENDCAIRN_ALLOWED_EMAILS: ${ALLOWED_EMAILS:?}
     depends_on:
       db:
         condition: service_healthy
@@ -58,6 +63,24 @@ services:
     image: postgres:19@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8
     restart: unless-stopped
     mem_limit: 256m
+    # No data in the database's log (SEC-6, design section 10.1). The message of an error often
+    # quotes a value, its details a whole row, and then comes the statement. So the errors of
+    # statements are not logged: the backend logs each with its SQLSTATE. The sessions that run
+    # statements log LOG and worse only, and every other process warnings and errors as usual.
+    # .github/scripts/test_server_logs.sh checks this.
+    command:
+      - postgres
+      - -c
+      - log_min_messages=warning,backend:log,bgworker:log
+      # LOG, FATAL and PANIC lines, without the statement, its details or its parameters.
+      - -c
+      - log_min_error_statement=panic
+      - -c
+      - log_error_verbosity=terse
+      - -c
+      - log_parameter_max_length=0
+      - -c
+      - log_parameter_max_length_on_error=0
     environment:
       # Read only when the database is first created: db-init.sh gives this password
       # to sc_owner. The image also insists on one for its superuser, postgres, and

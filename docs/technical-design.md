@@ -64,6 +64,8 @@ About 860 MB was still available, and 17 MB of swap was in use. The first row is
 
 **The four limits do not all fit at once.** They add up to 1,420 MB, and with the 600 MB outside the containers that is about 190 MB more than the server has. Without load this does not matter, because the containers use only about 365 MB. The load test shows whether it does under load.
 
+**JPA needs more memory** ([decision 0011](decisions/0011-jpa-for-database-access.md)). This was measured on the owner's PC, **not on the server**, with the same 320 MB heap limit, after 400 requests and a garbage collection. The memory committed by Java rose from 261 MB to 319 MB, and the live objects in the heap from 23 MB to 33 MB. The table above is from before this change, and the load test of step 5.4 will show the memory use on the server with JPA.
+
 A 1 GB swap file absorbs short peaks. The R1 test passes if no container is killed or restarted, swap use stays flat, and PERF-1 is met during a 30-minute load test. That test is step 5.4 of the plan, because it needs expenses in the database. If it fails, switch to 4 GB. That means stopping the server, changing its size and starting it again.
 
 ---
@@ -119,12 +121,12 @@ A short overview is below. Larger diagrams are in [architecture/](architecture/)
 | Layer | Choice |
 |---|---|
 | Android app | Kotlin, Jetpack Compose, Credential Manager (Google login), Retrofit and OkHttp |
-| Backend | Java 25 (LTS), Spring Boot 4.2 (free support until 31 December 2027), Spring Security 7, Flyway |
+| Backend | Java 25 (LTS), Spring Boot 4.2 (free support until 31 December 2027), Spring Security 7, Spring Data JPA (Hibernate 7.4) with SQL for reports ([decision 0011](decisions/0011-jpa-for-database-access.md)), Flyway |
 | AI service | Python 3.13, FastAPI, LangGraph, `langchain-anthropic` |
 | AI model | `claude-haiku-5-5` at low effort, set by configuration |
 | Database | PostgreSQL 19, the same major version on your PC, in the pipeline and on the server |
 | Hosting | Docker Compose on EC2 (ARM) with Ubuntu 26.04 LTS. AWS resources are created by hand in the console. |
-| Tests | JUnit, pytest, Compose UI tests, k6 |
+| Tests | JUnit, Spring Modulith 2.2, pytest, Compose UI tests, k6 |
 
 Pin exact versions when each part is set up.
 
@@ -147,13 +149,13 @@ spend-cairn/               shared repository
 
 **Because the repositories are public,** they must never contain passwords, keys, the app's signing key, the server's address, database backups, or real names, email addresses or expenses. Only the code and documents are public. The app itself is still shared only with family and friends.
 
-Backend modules: `auth`, `user`, `expense`, `reporting`, `ai` (redaction, limits, categorization), `chat`, `admin`, `common`. Spring Modulith tests check that modules use each other only through their public interfaces.
+Backend modules: `auth`, `user`, `expense`, `reporting`, `ai` (redaction, limits, categorization), `chat`, `admin`, `common`. A module shows the others only its root package and the packages it marks for them. A Spring Modulith test checks this ([decision 0012](decisions/0012-packages-by-layer-and-module-check.md)).
 
 **Layers:** each layer calls only the one below it.
 
 | Repository | Layers |
 |---|---|
-| `spend-cairn-api` | Controller, service, repository, inside each module |
+| `spend-cairn-api` | Controller, service, repository, each a package inside its module, except in `common` |
 | `spend-cairn-android` | Compose screen, ViewModel, repository, Retrofit API |
 | `spend-cairn-ai` | Route, service or LangGraph graph, client for Claude or the backend |
 
@@ -265,7 +267,7 @@ CREATE POLICY own_rows ON expense
   WITH CHECK (user_id = nullif(current_setting('app.user_id', true), '')::uuid);
 ```
 
-The value is set with `set_config('app.user_id', ?, true)`, which lasts for one transaction only. A reused connection therefore cannot carry over another user.
+The value is set with `set_config('app.user_id', ?, true)`, which lasts for one transaction only. A reused connection therefore cannot carry over another user. In the backend, `UserTransaction` sets it, for queries through JPA too ([decision 0011](decisions/0011-jpa-for-database-access.md)).
 
 **Database accounts:** `sc_owner` owns the tables and runs migrations. `sc_app` is used by the application and cannot bypass row security. Neither is a superuser. No migration creates `sc_app`, because `sc_owner` may not create accounts. On the server, `infra/start.sh` creates it, and sets its password, before it starts the backend. It does this as `postgres`, inside the database's container. On the server, `infra/db-init.sh` creates `sc_owner` with the database, and PostgreSQL's own superuser `postgres` has no password, so it works only from inside the database's container.
 
@@ -281,13 +283,14 @@ A few tasks need data across users. Each is a narrow database function owned by 
 
 ## 4. API for the app
 
-JSON over HTTPS under `/api/v1`. Amounts are rupees as text with at most 2 decimals, such as `"500.50"`, so that no JSON library reads them as floating-point numbers. Dates are `YYYY-MM-DD`. Errors use the standard problem format (RFC 9457) with a stable `code` and a message per field.
+JSON over HTTPS under `/api/v1`. Amounts are rupees as text with at most 2 decimals, such as `"500.50"`, so that no JSON library reads them as floating-point numbers. Dates are `YYYY-MM-DD`. Errors use the standard problem format (RFC 9457, `application/problem+json`) with `title`, `status`, `detail`, a stable `code` and, for a refused form, a message per field. A request that cannot be read is `INVALID_REQUEST` (400). Other errors of the web framework use the name of their status, such as `NOT_FOUND`. An error that nothing else handles is `INTERNAL_SERVER_ERROR` (500), with a fixed text that says nothing about the cause.
 
 | Method and path | Purpose |
 |---|---|
 | `POST /auth/nonce`, `POST /auth/google` | Log in |
 | `POST /auth/logout` | Log out |
 | `GET /me` | Profile, chat enabled, admin flag, notice status |
+| `GET /notice` | The current privacy notice. Needs no login. |
 | `PATCH /me`, `DELETE /me` | Change the display name, delete the account |
 | `POST /me/notice-acceptance` | Accept the privacy notice |
 | `GET /expenses` | List and totals. Filters: period, dates, categories, cursor |
@@ -303,11 +306,72 @@ JSON over HTTPS under `/api/v1`. Amounts are rupees as text with at most 2 decim
 | `PUT /admin/maintenance` | Maintenance mode |
 | `POST /admin/logout-all` | Log out all users |
 
+**Login**
+
+| Request | Answer |
+|---|---|
+| `POST /auth/nonce`, no body | 200 `{"nonce": "…"}` |
+| `POST /auth/google` `{"idToken": "…"}` | 200 `{"token": "…"}`, the session token |
+| A token that fails any check of section 5.1 | 401 `LOGIN_FAILED` |
+| An email that is not on the list | 403 `NOT_OPEN` |
+| No token in the request | 400 `INVALID_REQUEST` |
+
+**Session**
+
+A logged-in request sends `Authorization: Bearer <token>`.
+
+| Request | Answer |
+|---|---|
+| `GET /me` | 200 `{"displayName": "…", "noticeVersion": 1, "acceptedNoticeVersion": null}`: the current version of the privacy notice, and the one the user accepted last or `null`. The other fields of the profile come with the steps that need them. |
+| `POST /auth/logout`, no body | 204 |
+| No token, or one that is unknown or has ended | 401 `UNAUTHENTICATED` |
+
+**Every request** (section 5.3)
+
+Every request under `/api/` sends `X-App-Version: <version>`, the app's version name, such as `0.1.0`. A suffix such as `-debug` is ignored.
+
+| Request | Answer |
+|---|---|
+| No version, one that is not `x.y.z`, or one below the server's minimum | 426 `UPDATE_REQUIRED`, with `"minimumVersion": "x.y.z"` |
+| More than 100 requests in a minute | 429 `RATE_LIMITED`, with the header `Retry-After` in seconds |
+| A body over 64 KB | 413 `REQUEST_TOO_LARGE` |
+| A body sent without its length (`Transfer-Encoding`) | 411 `LENGTH_REQUIRED` |
+| A session of a blocked user | 403 `BLOCKED` |
+| A session of a user who has not accepted the current privacy notice, on an endpoint that needs it | 403 `NOTICE_REQUIRED` |
+
+**Privacy notice** (AUTH-5, PRIV-1, PRIV-2)
+
+| Request | Answer |
+|---|---|
+| `GET /notice`, with or without a session | 200 `{"version": 1, "title": "…", "paragraphs": ["…"]}` |
+| `POST /me/notice-acceptance` `{"version": 1, "adult": true}` | 204 |
+| A version that is not the current one | 409 `NOTICE_OUTDATED` |
+| No version, or `adult` is not `true` | 400 `INVALID_REQUEST` |
+
+An acceptance stores the version and the time in `app_user`, for the user of the session. The server stores none without the confirmation to be 18 or older, so every stored acceptance includes it.
+
+**How to publish a new notice.** The text and its version number are in `PrivacyNoticeConfig.java` in `spend-cairn-api`.
+
+1. Change the text there.
+2. If the meaning changes, raise the version by one, and everyone accepts it again. A spelling correction keeps the version. Never give a changed meaning an old number.
+3. `PrivacyNoticeTest` now fails. Write the version and the new fingerprint of the text into it.
+4. The owner approves the text in the pull request. It reaches users when the backend is released and deployed.
+
+A rollback to an earlier backend also brings back its notice. Users who accepted a newer version are then asked to accept the earlier one.
+
+**What the app does**
+
+- **Start:** with a stored token it asks `GET /me`. A 401 deletes the token and shows the login screen.
+- **Login screen:** it loads the notice for its link, and says that continuing confirms age 18 or older and accepts the notice.
+- **Accepting:** only directly after **Continue with Google**, and only for an account that never accepted any version, the app sends the acceptance of the version it loaded. In every other case where the current version is not accepted, it shows the notice with a button that accepts and confirms the age, and one that logs out instead.
+- **Refusals:** 426 shows the update screen, `NOT_OPEN` the not-open screen, and no connection its own screen with **Retry**. Other errors, the rate limit included, show a message.
+- **Logout:** the app deletes its token first, then tells the server, and clears the Google account choice. So logout works without a connection.
+
 **Behaviour to note**
 - **Adding:** the app creates the expense ID. Sending the same one again returns the saved expense, so a double tap or retry is harmless.
 - **Editing:** `PATCH` sends only changed fields and the `version` it started from. An old version gives 409 (EXP-7). A category counts as chosen by the user only if it was sent.
 - **Not found:** another user's expense returns 404, the same as one that does not exist.
-- **App version:** every request states the app version. If it is below the server's minimum, the answer is `UPDATE_REQUIRED` (APP-2).
+- **App version:** an app below the server's minimum is told to update and can do nothing else (APP-2).
 - **Compatibility:** fields can be added, but not renamed or removed while an older app version is allowed. The app ignores fields it does not know.
 
 ---
@@ -323,6 +387,13 @@ JSON over HTTPS under `/api/v1`. Amounts are rupees as text with at most 2 decim
 5. The account is found by Google's permanent user ID. For a new user, the sign-up rules apply: approved list in R1, 10-account limit from R2.
 6. The server returns a random 256-bit session token.
 
+**How the server does it:**
+- **Nonce:** 32 random bytes, kept in memory and used once. At most 10,000 wait at a time, and the oldest goes first, so that requests cannot fill the memory. A restart ends the logins that are under way.
+- **Token:** checked with Spring Security's JWT support and Google's published keys. It must be signed with RS256, name `accounts.google.com` or `https://accounts.google.com` as issuer, have the Web client ID as its only audience, not be expired or early (a minute's difference between clocks is allowed), and say that the email is verified.
+- **Account:** found by (`GOOGLE`, user ID), never by email. A changed email is stored with the same account. The display name starts as the Google name, cut to 50 characters, or "User" if Google sends none. Two first logins at the same moment create one account.
+- **Settings:** `SPENDCAIRN_GOOGLE_CLIENT_ID` and `SPENDCAIRN_ALLOWED_EMAILS` (separated by commas, case ignored). Both are empty by default, and then nobody can log in. On the server they come from Parameter Store.
+- **Google's keys out of reach:** the login fails as a server error (500 `INTERNAL_SERVER_ERROR`), not as a bad token.
+
 This flow has no redirect to a web page, so **no domain is needed**. Setup in Google Cloud is free. We ask only for name, email and profile, for which Google does not require a list of test users. Without Google's brand check, the login screen may not show the app's name.
 
 **Setup in Google Cloud:** one "Web" client ID, which the server uses to check tokens, and one "Android" client ID for each combination of app name and signing key. We therefore need two Android ones, for the test version and the real version.
@@ -332,7 +403,11 @@ This flow has no redirect to a web page, so **no domain is needed**. Setup in Go
 ### 5.2 Sessions
 
 - The phone stores the token encrypted with a key from Android's Keystore, and it is excluded from phone backups. The server stores only its hash.
-- A session ends when `last_used_at` is more than 7 days ago. That time is updated at most every 5 minutes.
+- The token is 256 random bits in base64url. The server stores the SHA-256 of that text.
+- A session ends when `last_used_at` is more than 30 days ago (AUTH-6). That time is updated at most every 5 minutes, so a session can end up to 5 minutes less than 30 days after the last request. Ended sessions are removed at the next login of any user.
+- Spring Security checks the session, with one filter of our own that reads the token ([decision 0009](decisions/0009-session-check.md)). Every path needs a session except `POST /auth/nonce`, `POST /auth/google`, `GET /notice` and `/actuator/health`, so a new endpoint is protected by itself. A path that does not exist therefore answers 401 without a session, and with one 404, or 403 until the privacy notice is accepted.
+- There are no cookies and no server-side web sessions. CSRF protection is therefore off: it protects a login that a browser sends by itself, and here the app adds the header itself.
+- If the session cannot be looked up, for example because the database is down, the answer is 500, never 401. On 401 the app deletes its token.
 - Blocking, logout, "log out all" and account deletion remove rows from `login_session`, so they work immediately.
 - The account limit is checked under a lock, so two people signing up together cannot exceed it.
 
@@ -340,11 +415,21 @@ This flow has no redirect to a web page, so **no domain is needed**. Setup in Go
 
 1. App version
 2. Rate limit: per user if the session is valid, otherwise per IP address
-3. Valid session, or 401. Login endpoints are exempt.
-4. User not blocked
-5. Maintenance mode off, or the user is an admin. Otherwise 503.
-6. Privacy notice accepted, except for profile, notice, logout and deletion
-7. Admin role, for `/admin`
+3. Size of the request body
+4. Valid session, or 401. Login endpoints and the notice are exempt.
+5. User not blocked
+6. Maintenance mode off, or the user is an admin. Otherwise 503.
+7. Privacy notice accepted, except for profile, notice, logout and deletion
+8. Admin role, for `/admin`
+
+Steps 1 to 5 and 7 are built. They apply to every path under `/api/`, and not to the health check.
+
+- **App version:** compared number by number with the server's minimum, `SPENDCAIRN_MIN_APP_VERSION`, by default `0.1.0`. To raise it on the server, set it for the backend in `infra/compose.yaml` and deploy.
+- **Rate limit (LIM-1):** 100 requests in any minute: each request counts for one minute from when it was made. A refused request does not count, so a caller who waits as long as `Retry-After` says gets in. The session is looked up first, so that a logged-in user is counted by account. Requests with a made-up token count for the address.
+- **The store of the counts** is in the backend's memory, so a restart forgets them. It holds at most 10,000 users and addresses, about 30 MB at the worst. When it is full, the one that has been quiet for the longest is forgotten and starts again from 0. A new caller is never refused because the store is full.
+- **IP address:** Caddy replaces any `X-Forwarded-For` of the caller with the address that it sees, and the backend reads the header only from a private address, which on the server means from a container. So a caller cannot choose the address. Caddy must not be given `trusted_proxies`, unless another proxy is ever put in front of it. No log holds the address (section 10.1).
+- **Body:** at most 64 KB, and it must state its length, so that a caller without a session cannot make the server read and keep a large one. A later feature that needs more changes this.
+- **Privacy notice:** every endpoint needs the current version accepted, also one that is added later, except `GET /me`, `DELETE /me`, `GET /notice`, `POST /me/notice-acceptance`, `POST /auth/logout`, and the two login endpoints for an app that still sends a session. They are named with their method, so `PATCH /me` needs the acceptance. A request without a session is left to step 4. If the acceptance cannot be looked up, the answer is 500.
 
 **Admins** are listed by email in server configuration. The role is worked out on each request and never stored. In maintenance mode, a login is checked first, and then refused if the person is not an admin.
 
@@ -518,7 +603,7 @@ Text in expenses could try to give the AI instructions. The protection does not 
 | Direct call to internal tools | Port 8081 is not published. It needs a shared secret and a turn token. |
 | Fake IP address to avoid limits | Only Caddy's forwarded address is trusted |
 | Leaked secrets | AWS Parameter Store (encrypted). Each container gets only its own secrets. |
-| Data in logs | Logs use an approved list of fields. Request bodies are never logged, and Caddy leaves out IP addresses and query strings. A test looks for planted values. |
+| Data in logs | Logs use an approved list of fields (section 10.1). Request bodies are never logged. Tests look for planted values. |
 | Server access | No SSH. The owner uses AWS Session Manager with multi-factor login. The Deploy workflow uses Systems Manager Run Command (section 11). |
 
 **Network**
@@ -527,6 +612,35 @@ Text in expenses could try to give the AI instructions. The protection does not 
 - PostgreSQL is on a private container network that only Spring Boot can join. The AI service cannot reach it.
 - Containers cannot use the server's AWS permissions. Spring Boot gets its own key, which can only send notification emails.
 - The disk and backups are encrypted.
+
+### 10.1 Logs
+
+No log holds personal data, expenses or chats (SEC-6). Instead of looking for such data, each log is limited to what is known to be safe ([decision 0010](decisions/0010-logs-with-approved-fields.md)).
+
+**Backend.** `logback.xml` sends everything, also what libraries log, through one class, `ApprovedFieldsLayout`. It writes these fields and nothing else:
+
+| Field | Written |
+|---|---|
+| Time (UTC), level, thread and logger | On every line |
+| Place in the code that logged: class, method and line | On a line that a library's code wrote, in place of its message |
+| Message, without the values filled into it | On a line that our own code wrote |
+| `method`, `route`, `status`, `durationMs` | On one line for each request under `/api/` |
+| Exception class, SQLSTATE of a database error, places in the code, causes and suppressed exceptions | On an error |
+
+- The **route** is the pattern of the endpoint, such as `/api/v1/me`, never the address that was sent. It is `none` for a request that was refused before an endpoint was looked for, such as an old app version or a missing session. The **method** is one of HTTP's, or `OTHER`.
+- A line is our own only if both the logger and the code that logged are ours. A library can log under the name of our class, as a Spring class that ours extends does.
+- Never written: a library's message, an exception's message, markers and the logging context. So no names, email addresses, tokens, one-time values, request or response bodies, query strings, header values, SQL values or expense data.
+- Left out on purpose: the user's ID, which nothing needs yet, the caller's address, and requests for the health check, which come all the time.
+- An error that nothing catches on a thread, and a failed start, are logged in the same way.
+- Our own code puts a value into a log only under an approved name. A new one is added to the table above and to `APPROVED_KEYS`.
+
+**PostgreSQL.** The message of an error often quotes a value, its details a whole row, and then comes the statement. `infra/compose.yaml` therefore starts it so that the sessions which run statements log only `LOG`, `FATAL` and `PANIC` lines, without statements, details or parameters. Errors and warnings of those sessions are not logged: the backend logs each error with its SQLSTATE. Its other processes log warnings and errors as usual. Slow statements are not logged, which is PostgreSQL's default.
+
+**Caddy** logs no requests. When it logs an error of one, it leaves out the whole request, so also the caller's address, the path, the host and the headers.
+
+**AI service.** It gets no user data before R3. What it logs is settled before then.
+
+`SafeLogsTest` in `spend-cairn-api` plants values in everything a caller controls and in stored data, and looks for them in the output. `.github/scripts/test_server_logs.sh` does the same for PostgreSQL and Caddy in CI.
 
 ---
 
@@ -543,11 +657,11 @@ In `spend-cairn-api`, `spend-cairn-android` and `spend-cairn-ai`, each for its o
 2. Scan: Semgrep (code), Trivy (dependencies and images). Critical or high findings stop the build. In a server image, only those that have a fix do, and the others are listed in the run ([decision 0007](decisions/0007-image-findings-without-a-fix.md)). For Semgrep, `ERROR` counts as high. Trivy checks the libraries that the programs and their tests run with, not those of the build tools.
 3. For the backend and AI service only: build the ARM server image on an ARM machine, start it, call its health endpoint and scan it. It is not stored.
 
-In `spend-cairn`, the pipeline runs ShellCheck on the server's scripts, checks that Compose can read the Compose file and Caddy the Caddyfile, the tests of the Deploy workflow's scripts, the tests of the AWS check script with their coverage, Semgrep, Trivy on its Python packages, and the secret check. The AWS settings are not in files that Trivy could scan, and its standard checks do not cover Compose files. The script checks the AWS settings instead (see "AWS resources" below).
+In `spend-cairn`, the pipeline runs ShellCheck on the server's scripts, checks that Compose can read the Compose file and Caddy the Caddyfile, that PostgreSQL and Caddy log no planted value, the tests of the Deploy workflow's scripts, the tests of the AWS check script with their coverage, Semgrep, Trivy on its Python packages, and the secret check. The AWS settings are not in files that Trivy could scan, and its standard checks do not cover Compose files. The script checks the AWS settings instead (see "AWS resources" below).
 
 **Release and deployment**
 
-The server keeps a copy of `spend-cairn` in `/opt/spend-cairn`. `infra/start.sh` reads the two database passwords from Parameter Store with AWS's command line tool, and the server's address and image storage from the server itself, so none of them is in Git. It then starts the database, creates the backend's account `sc_app` in it, starts the other containers of `infra/compose.yaml` and checks them.
+The server keeps a copy of `spend-cairn` in `/opt/spend-cairn`. `infra/start.sh` reads the two database passwords and the two settings of the Google login from Parameter Store with AWS's command line tool, and the server's address and image storage from the server itself, so none of them is in Git. If a login setting cannot be read, it names the parameter and stops before anything changes. It then starts the database, creates the backend's account `sc_app` in it, starts the other containers of `infra/compose.yaml` and checks them.
 
 Both are workflows that you start with GitHub's "Run workflow" button. Only people with write access to the repository can use it, and only the owner has that access. Anyone added as a collaborator could use both buttons, so first put them behind a GitHub environment that needs the owner's approval.
 
@@ -575,7 +689,7 @@ The reasons are in [decision 0003](decisions/0003-release-deployment-and-server.
 | HTTPS | Caddy gets a free Let's Encrypt certificate for the reserved IP address and renews it. Apps do not name the server when connecting to a bare IP address, so Caddy's `default_sni` must be set to that address. A systemd timer on the server checks it every day, and sends an alert through SNS if fewer than 2 days remain or HTTPS does not answer. |
 | Backups | Every night, a script on the server runs `pg_dump` and copies the file to a private, encrypted S3 bucket. Files are deleted after 7 days, so a missing backup sends an alert the same day. |
 | Restore test | In R1, restore into a second database on the server and compare row counts and totals. Write down the steps for a full rebuild. |
-| Logs | Sent to CloudWatch by Docker, kept 30 days |
+| Logs | Approved fields only (section 10.1). Sent to CloudWatch by Docker and kept 30 days, from plan step 5.3. |
 | Alerts and sign-up emails | Amazon SNS, which emails the admin and needs no domain. Alerts cover server failure, low disk space, repeated errors, and the AI cap at 80% and 100%. CloudWatch alarms send the first three, because a server that is down cannot report it. EC2 does not report disk use by itself, so the server must send it, with the CloudWatch agent or a small script. Choose in step 5.3, when the memory use is known. |
 | Budget | AWS budget alerts at 50%, 80% and 100% of ₹3,500 minus the AI costs, which are billed separately |
 | Updates | Ubuntu's security updates install automatically. Docker is not part of them and is updated by hand. Dependency updates are made by hand. PostgreSQL updates are done by hand after a backup. |
@@ -599,6 +713,7 @@ There is no permanent test server. Development and tests run on your PC and in t
 | AI accuracy | At least 100 Indian descriptions, such as "Zepto milk bread" and "FASTag recharge". Run when the prompt or model changes, because each run costs money. |
 | Chat | Scripted conversations covering spec section 4.8, including manipulation attempts. The key check is that the database never changes without Confirm. |
 | App | Unit tests for ViewModels and amounts, UI tests for adding, editing and filtering, and a check on a real phone before each release |
+| Logs (SEC-6) | Planted values in every field a caller controls and in stored data, also in requests that fail, and none may be in the output (section 10.1) |
 | Load and memory | k6 with the PERF-1 load, on the real server before others use it |
 
 **Coverage:** unit tests cover at least 80% of lines in each repository, and the pipeline fails below that. Backend tests that use the real PostgreSQL count. Composables do not, because UI tests check them. The reasons are in [decision 0002](decisions/0002-code-structure-and-coverage.md).

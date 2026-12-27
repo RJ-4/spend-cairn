@@ -31,7 +31,7 @@ None of these block the plan.
 
 | # | Question | Used for now | Recommendation |
 |---|---|---|---|
-| Q1 | How long can the app go unused before the user must log in again? The 7 days were assumed when this was a website. Someone who opens the app only now and then would have to log in often. | 7 days | 30 days, as the login is encrypted on a personal phone |
+| Q1 | How long can the app go unused before the user must log in again? The 7 days were assumed when this was a website. Someone who opens the app only now and then would have to log in often. | **30 days**, decided on 27 December 2026 | Decided, as the login is encrypted on a personal phone |
 | Q2 | Is it fine that adding an expense needs an internet connection? If there is none, the form keeps what was typed, but only while the app stays open. | Yes | Yes for the MVP. Offline use would add a lot of work. |
 | Q3 | Do all the Android phones in the group run Android 10 or later? | Yes | Ask them before R2 |
 
@@ -125,7 +125,7 @@ An expense date cannot be in the future **[A]**.
 | AUTH-3 | In R1, only emails on a server-side list can sign up or log in. Others see "SpendCairn is not open yet". | R1 |
 | AUTH-4 | From R2, anyone who has the app can sign up and gets in immediately, until there are 10 accounts. After that, new people see "SpendCairn is full". The limit is a server setting. | R2 |
 | AUTH-5 | Before first use, the user sees a short privacy notice, confirms they are 18 or older, and accepts. | R1 |
-| AUTH-6 | A session ends after 7 days without use **[A]**, or on logout. | R1 |
+| AUTH-6 | A session ends after 30 days without use, or on logout. | R1 |
 | AUTH-7 | Each new sign-up sends the admin an email with the user's name and masked contact. A failed email never blocks the sign-up. | R2 |
 | AUTH-8 | New accounts start with chat off. AI categorization is on for everyone. | R3, R4 |
 
@@ -266,7 +266,7 @@ These are part of the same app and appear only for admins. The server checks adm
 
 | ID | Requirement | Release |
 |---|---|---|
-| PRIV-1 | The notice is a few plain sentences: this is a private hobby project, what is stored, that redacted text goes to an AI provider outside India (from R3), that backups and the AI provider may keep copies for a while after deletion, and that sensitive details should not be entered. | R1 |
+| PRIV-1 | The notice is a few plain sentences: this is a private hobby project, what is stored, that redacted text goes to an AI provider outside India (from R3), that backups (and from R3 the AI provider) may keep copies for a while after deletion, and that sensitive details should not be entered. | R1 |
 | PRIV-2 | Users accept the notice again when it changes in a meaningful way. It changes in R3 and R4. | R1 |
 | PRIV-3 | Before text leaves our server, placeholders replace phone numbers, emails, PAN, Aadhaar, card and account numbers, UPI IDs and full vehicle numbers. This covers messages, descriptions, notes and tool results. | R3 |
 | PRIV-4 | Saved expenses and screens keep the user's original text. | R3 |
@@ -282,7 +282,7 @@ These are part of the same app and appear only for admins. The server checks adm
 | SEC-7 | Every build scans code and dependencies, and looks for leaked secrets. A release has no open critical or high issues. | R1 |
 | SEC-8 | The AI works only through fixed tools. It has no database access, cannot choose whose data it reads, and can only create drafts. | R4 |
 
-**Known limits, stated in the notice:** names of people in free text and partial numbers such as "car 1499" are not detected.
+**Known limits of the redaction:** names of people in free text and partial numbers such as "car 1499" are not detected.
 
 ---
 
