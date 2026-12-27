@@ -281,7 +281,7 @@ A few tasks need data across users. Each is a narrow database function owned by 
 
 ## 4. API for the app
 
-JSON over HTTPS under `/api/v1`. Amounts are rupees as text with at most 2 decimals, such as `"500.50"`, so that no JSON library reads them as floating-point numbers. Dates are `YYYY-MM-DD`. Errors use the standard problem format (RFC 9457) with a stable `code` and a message per field.
+JSON over HTTPS under `/api/v1`. Amounts are rupees as text with at most 2 decimals, such as `"500.50"`, so that no JSON library reads them as floating-point numbers. Dates are `YYYY-MM-DD`. Errors use the standard problem format (RFC 9457, `application/problem+json`) with `title`, `status`, `detail`, a stable `code` and, for a refused form, a message per field. A request that cannot be read is `INVALID_REQUEST` (400). Other errors of the web framework use the name of their status, such as `NOT_FOUND`. An error that nothing else handles is `INTERNAL_SERVER_ERROR` (500), with a fixed text that says nothing about the cause.
 
 | Method and path | Purpose |
 |---|---|
@@ -303,6 +303,16 @@ JSON over HTTPS under `/api/v1`. Amounts are rupees as text with at most 2 decim
 | `PUT /admin/maintenance` | Maintenance mode |
 | `POST /admin/logout-all` | Log out all users |
 
+**Login**
+
+| Request | Answer |
+|---|---|
+| `POST /auth/nonce`, no body | 200 `{"nonce": "…"}` |
+| `POST /auth/google` `{"idToken": "…"}` | 200 `{}`. The session token comes with plan step 2.3. |
+| A token that fails any check of section 5.1 | 401 `LOGIN_FAILED` |
+| An email that is not on the list | 403 `NOT_OPEN` |
+| No token in the request | 400 `INVALID_REQUEST` |
+
 **Behaviour to note**
 - **Adding:** the app creates the expense ID. Sending the same one again returns the saved expense, so a double tap or retry is harmless.
 - **Editing:** `PATCH` sends only changed fields and the `version` it started from. An old version gives 409 (EXP-7). A category counts as chosen by the user only if it was sent.
@@ -322,6 +332,13 @@ JSON over HTTPS under `/api/v1`. Amounts are rupees as text with at most 2 decim
 4. The server checks Google's signature, the issuer, that the token was made for our app, the expiry, the nonce, and that the email is verified.
 5. The account is found by Google's permanent user ID. For a new user, the sign-up rules apply: approved list in R1, 10-account limit from R2.
 6. The server returns a random 256-bit session token.
+
+**How the server does it:**
+- **Nonce:** 32 random bytes, kept in memory and used once. At most 10,000 wait at a time, and the oldest goes first, so that requests cannot fill the memory. A restart ends the logins that are under way.
+- **Token:** checked with Spring Security's JWT support and Google's published keys. It must be signed with RS256, name `accounts.google.com` or `https://accounts.google.com` as issuer, have the Web client ID as its only audience, not be expired or early (a minute's difference between clocks is allowed), and say that the email is verified.
+- **Account:** found by (`GOOGLE`, user ID), never by email. A changed email is stored with the same account. The display name starts as the Google name, cut to 50 characters, or "User" if Google sends none. Two first logins at the same moment create one account.
+- **Settings:** `SPENDCAIRN_GOOGLE_CLIENT_ID` and `SPENDCAIRN_ALLOWED_EMAILS` (separated by commas, case ignored). Both are empty by default, and then nobody can log in. On the server they come from Parameter Store.
+- **Google's keys out of reach:** the login fails as a server error (500 `INTERNAL_SERVER_ERROR`), not as a bad token.
 
 This flow has no redirect to a web page, so **no domain is needed**. Setup in Google Cloud is free. We ask only for name, email and profile, for which Google does not require a list of test users. Without Google's brand check, the login screen may not show the app's name.
 
@@ -547,7 +564,7 @@ In `spend-cairn`, the pipeline runs ShellCheck on the server's scripts, checks t
 
 **Release and deployment**
 
-The server keeps a copy of `spend-cairn` in `/opt/spend-cairn`. `infra/start.sh` reads the two database passwords from Parameter Store with AWS's command line tool, and the server's address and image storage from the server itself, so none of them is in Git. It then starts the database, creates the backend's account `sc_app` in it, starts the other containers of `infra/compose.yaml` and checks them.
+The server keeps a copy of `spend-cairn` in `/opt/spend-cairn`. `infra/start.sh` reads the two database passwords and the two settings of the Google login from Parameter Store with AWS's command line tool, and the server's address and image storage from the server itself, so none of them is in Git. If a login setting cannot be read, it names the parameter and stops before anything changes. It then starts the database, creates the backend's account `sc_app` in it, starts the other containers of `infra/compose.yaml` and checks them.
 
 Both are workflows that you start with GitHub's "Run workflow" button. Only people with write access to the repository can use it, and only the owner has that access. Anyone added as a collaborator could use both buttons, so first put them behind a GitHub environment that needs the owner's approval.
 
