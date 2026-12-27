@@ -288,6 +288,7 @@ JSON over HTTPS under `/api/v1`. Amounts are rupees as text with at most 2 decim
 | `POST /auth/nonce`, `POST /auth/google` | Log in |
 | `POST /auth/logout` | Log out |
 | `GET /me` | Profile, chat enabled, admin flag, notice status |
+| `GET /notice` | The current privacy notice. Needs no login. |
 | `PATCH /me`, `DELETE /me` | Change the display name, delete the account |
 | `POST /me/notice-acceptance` | Accept the privacy notice |
 | `GET /expenses` | List and totals. Filters: period, dates, categories, cursor |
@@ -319,7 +320,7 @@ A logged-in request sends `Authorization: Bearer <token>`.
 
 | Request | Answer |
 |---|---|
-| `GET /me` | 200 `{"displayName": "…"}`. The other fields of the profile come with the steps that need them. |
+| `GET /me` | 200 `{"displayName": "…", "noticeVersion": 1, "acceptedNoticeVersion": null}`: the current version of the privacy notice, and the one the user accepted last or `null`. The other fields of the profile come with the steps that need them. |
 | `POST /auth/logout`, no body | 204 |
 | No token, or one that is unknown or has ended | 401 `UNAUTHENTICATED` |
 
@@ -334,6 +335,27 @@ Every request under `/api/` sends `X-App-Version: <version>`, the app's version 
 | A body over 64 KB | 413 `REQUEST_TOO_LARGE` |
 | A body sent without its length (`Transfer-Encoding`) | 411 `LENGTH_REQUIRED` |
 | A session of a blocked user | 403 `BLOCKED` |
+| A session of a user who has not accepted the current privacy notice, on an endpoint that needs it | 403 `NOTICE_REQUIRED` |
+
+**Privacy notice** (AUTH-5, PRIV-1, PRIV-2)
+
+| Request | Answer |
+|---|---|
+| `GET /notice`, with or without a session | 200 `{"version": 1, "title": "…", "paragraphs": ["…"]}` |
+| `POST /me/notice-acceptance` `{"version": 1, "adult": true}` | 204 |
+| A version that is not the current one | 409 `NOTICE_OUTDATED` |
+| No version, or `adult` is not `true` | 400 `INVALID_REQUEST` |
+
+An acceptance stores the version and the time in `app_user`, for the user of the session. The server stores none without the confirmation to be 18 or older, so every stored acceptance includes it.
+
+**How to publish a new notice.** The text and its version number are in `PrivacyNoticeConfig.java` in `spend-cairn-api`.
+
+1. Change the text there.
+2. If the meaning changes, raise the version by one, and everyone accepts it again. A spelling correction keeps the version. Never give a changed meaning an old number.
+3. `PrivacyNoticeTest` now fails. Write the version and the new fingerprint of the text into it.
+4. The owner approves the text in the pull request. It reaches users when the backend is released and deployed.
+
+A rollback to an earlier backend also brings back its notice. Users who accepted a newer version are then asked to accept the earlier one.
 
 **Behaviour to note**
 - **Adding:** the app creates the expense ID. Sending the same one again returns the saved expense, so a double tap or retry is harmless.
@@ -373,7 +395,7 @@ This flow has no redirect to a web page, so **no domain is needed**. Setup in Go
 - The phone stores the token encrypted with a key from Android's Keystore, and it is excluded from phone backups. The server stores only its hash.
 - The token is 256 random bits in base64url. The server stores the SHA-256 of that text.
 - A session ends when `last_used_at` is more than 30 days ago (AUTH-6). That time is updated at most every 5 minutes, so a session can end up to 5 minutes less than 30 days after the last request. Ended sessions are removed at the next login of any user.
-- Spring Security checks the session, with one filter of our own that reads the token ([decision 0009](decisions/0009-session-check.md)). Every path needs a session except `POST /auth/nonce`, `POST /auth/google` and `/actuator/health`, so a new endpoint is protected by itself. A path that does not exist therefore answers 401 without a session, and 404 with one.
+- Spring Security checks the session, with one filter of our own that reads the token ([decision 0009](decisions/0009-session-check.md)). Every path needs a session except `POST /auth/nonce`, `POST /auth/google`, `GET /notice` and `/actuator/health`, so a new endpoint is protected by itself. A path that does not exist therefore answers 401 without a session, and with one 404, or 403 until the privacy notice is accepted.
 - There are no cookies and no server-side web sessions. CSRF protection is therefore off: it protects a login that a browser sends by itself, and here the app adds the header itself.
 - If the session cannot be looked up, for example because the database is down, the answer is 500, never 401. On 401 the app deletes its token.
 - Blocking, logout, "log out all" and account deletion remove rows from `login_session`, so they work immediately.
@@ -384,19 +406,20 @@ This flow has no redirect to a web page, so **no domain is needed**. Setup in Go
 1. App version
 2. Rate limit: per user if the session is valid, otherwise per IP address
 3. Size of the request body
-4. Valid session, or 401. Login endpoints are exempt.
+4. Valid session, or 401. Login endpoints and the notice are exempt.
 5. User not blocked
 6. Maintenance mode off, or the user is an admin. Otherwise 503.
 7. Privacy notice accepted, except for profile, notice, logout and deletion
 8. Admin role, for `/admin`
 
-Steps 1 to 5 are built. They apply to every path under `/api/`, and not to the health check.
+Steps 1 to 5 and 7 are built. They apply to every path under `/api/`, and not to the health check.
 
 - **App version:** compared number by number with the server's minimum, `SPENDCAIRN_MIN_APP_VERSION`, by default `0.1.0`. To raise it on the server, set it for the backend in `infra/compose.yaml` and deploy.
 - **Rate limit (LIM-1):** 100 requests in any minute: each request counts for one minute from when it was made. A refused request does not count, so a caller who waits as long as `Retry-After` says gets in. The session is looked up first, so that a logged-in user is counted by account. Requests with a made-up token count for the address.
 - **The store of the counts** is in the backend's memory, so a restart forgets them. It holds at most 10,000 users and addresses, about 30 MB at the worst. When it is full, the one that has been quiet for the longest is forgotten and starts again from 0. A new caller is never refused because the store is full.
 - **IP address:** Caddy replaces any `X-Forwarded-For` of the caller with the address that it sees, and the backend reads the header only from a private address, which on the server means from a container. So a caller cannot choose the address. Caddy must not be given `trusted_proxies`, unless another proxy is ever put in front of it. No log holds the address (section 10.1).
 - **Body:** at most 64 KB, and it must state its length, so that a caller without a session cannot make the server read and keep a large one. A later feature that needs more changes this.
+- **Privacy notice:** every endpoint needs the current version accepted, also one that is added later, except `GET /me`, `DELETE /me`, `GET /notice`, `POST /me/notice-acceptance`, `POST /auth/logout`, and the two login endpoints for an app that still sends a session. They are named with their method, so `PATCH /me` needs the acceptance. A request without a session is left to step 4. If the acceptance cannot be looked up, the answer is 500.
 
 **Admins** are listed by email in server configuration. The role is worked out on each request and never stored. In maintenance mode, a login is checked first, and then refused if the person is not an admin.
 
