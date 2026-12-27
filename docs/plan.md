@@ -137,7 +137,7 @@ The repositories are public, so all proof uses made-up data and contains no secr
 
 ### Phase 2. Login
 
-- [ ] **2.1 Users, expenses table and row security** (`api`, `shared`): [api#9](https://github.com/RJ-4/spend-cairn-api/pull/9), [shared#100](https://github.com/RJ-4/spend-cairn/pull/100)
+- [ ] **2.1 Users, expenses table and row security** (`api`, `shared`): [api#9](https://github.com/RJ-4/spend-cairn-api/pull/9), [android#7](https://github.com/RJ-4/spend-cairn-android/pull/7), [shared#100](https://github.com/RJ-4/spend-cairn/pull/100)
   - Build: the tables for users, logins, sessions and expenses, the two database accounts, and row-level security. Migrations run as `sc_owner`, which may not create accounts, so on the server `start.sh` creates `sc_app` before it starts the backend. It does this as `postgres`, inside the database's container, with the password from Parameter Store, and it must be safe to repeat. The backend's CI and README create the account too.
   - Proof: with two users, SQL without a user filter returns only the current user's rows, and no rows if no user is set. A reused connection does not keep the previous user.
 - [ ] **2.2 Google login on the server** (`api`) AUTH-1, AUTH-2, AUTH-3
@@ -173,7 +173,7 @@ The repositories are public, so all proof uses made-up data and contains no secr
   - Build: `PeriodResolver`, `ReportingService` and the list.
   - Proof: tests for month ends, 29 February, 31 March, 1 April and midnight in India. Totals cover all matches, not only the first page. No item is skipped or repeated while scrolling.
 - [ ] **3.4 Amounts in the app** (`android`) MON-9
-  - Build: text to paise and back, with Indian grouping.
+  - Build: text to `BigDecimal` and back, with Indian grouping.
   - Proof: tests for ₹0, ₹0.01, ₹1,23,456.50, ₹10,00,00,000, too many decimals and pasted text.
 - [ ] **3.5 Add form** (`android`) EXP-1, EXP-2, EXP-3, EXP-4, EXP-5, EXP-11
   - Build: the form with its collapsed parts. Design the category choice first. Insurance needs an icon and a stone colour, which the final design does not have yet (step 4.2 uses the stone colours). Decide where the last payment mode is remembered.
