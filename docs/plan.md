@@ -163,8 +163,8 @@ The repositories are public, so all proof uses made-up data and contains no secr
 
 ### Phase 3. Expenses
 
-- [ ] **3.1 Add an expense on the server** (`api`) MON-1, MON-2, MON-3, MON-4, MON-5, MON-6, MON-8, EXP-10, CAT-1
-  - Build: adding, all checks, and the calculated columns.
+- [x] **3.1 Add an expense on the server** (`api`) MON-1, MON-2, MON-3, MON-4, MON-5, MON-6, MON-8, EXP-10, CAT-1: [api#17](https://github.com/RJ-4/spend-cairn-api/pull/17), [shared#122](https://github.com/RJ-4/spend-cairn/pull/122)
+  - Build: adding, all checks, and the calculated columns. The totals of MON-6 come with step 3.3.
   - Proof: all 9 cases of spec section 3.2 pass through the API. The same request twice, also at the same moment, creates one expense.
 - [ ] **3.2 View, edit and delete on the server** (`api`) MON-7, EXP-7, SEC-1
   - Build: the three endpoints, with a version check on edits.
