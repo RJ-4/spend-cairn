@@ -64,6 +64,8 @@ About 860 MB was still available, and 17 MB of swap was in use. The first row is
 
 **The four limits do not all fit at once.** They add up to 1,420 MB, and with the 600 MB outside the containers that is about 190 MB more than the server has. Without load this does not matter, because the containers use only about 365 MB. The load test shows whether it does under load.
 
+**JPA needs more memory** ([decision 0011](decisions/0011-jpa-for-database-access.md)). This was measured on the owner's PC, **not on the server**, with the same 320 MB heap limit, after 400 requests and a garbage collection. The memory committed by Java rose from 261 MB to 319 MB, and the live objects in the heap from 23 MB to 33 MB. The table above is from before this change, and the load test of step 5.4 will show the memory use on the server with JPA.
+
 A 1 GB swap file absorbs short peaks. The R1 test passes if no container is killed or restarted, swap use stays flat, and PERF-1 is met during a 30-minute load test. That test is step 5.4 of the plan, because it needs expenses in the database. If it fails, switch to 4 GB. That means stopping the server, changing its size and starting it again.
 
 ---
@@ -119,12 +121,12 @@ A short overview is below. Larger diagrams are in [architecture/](architecture/)
 | Layer | Choice |
 |---|---|
 | Android app | Kotlin, Jetpack Compose, Credential Manager (Google login), Retrofit and OkHttp |
-| Backend | Java 25 (LTS), Spring Boot 4.2 (free support until 31 December 2027), Spring Security 7, Flyway |
+| Backend | Java 25 (LTS), Spring Boot 4.2 (free support until 31 December 2027), Spring Security 7, Spring Data JPA (Hibernate 7.4) with SQL for reports ([decision 0011](decisions/0011-jpa-for-database-access.md)), Flyway |
 | AI service | Python 3.13, FastAPI, LangGraph, `langchain-anthropic` |
 | AI model | `claude-haiku-5-5` at low effort, set by configuration |
 | Database | PostgreSQL 19, the same major version on your PC, in the pipeline and on the server |
 | Hosting | Docker Compose on EC2 (ARM) with Ubuntu 26.04 LTS. AWS resources are created by hand in the console. |
-| Tests | JUnit, pytest, Compose UI tests, k6 |
+| Tests | JUnit, Spring Modulith 2.2, pytest, Compose UI tests, k6 |
 
 Pin exact versions when each part is set up.
 
@@ -147,13 +149,13 @@ spend-cairn/               shared repository
 
 **Because the repositories are public,** they must never contain passwords, keys, the app's signing key, the server's address, database backups, or real names, email addresses or expenses. Only the code and documents are public. The app itself is still shared only with family and friends.
 
-Backend modules: `auth`, `user`, `expense`, `reporting`, `ai` (redaction, limits, categorization), `chat`, `admin`, `common`. Spring Modulith tests check that modules use each other only through their public interfaces.
+Backend modules: `auth`, `user`, `expense`, `reporting`, `ai` (redaction, limits, categorization), `chat`, `admin`, `common`. A module shows the others only its root package and the packages it marks for them. A Spring Modulith test checks this ([decision 0012](decisions/0012-packages-by-layer-and-module-check.md)).
 
 **Layers:** each layer calls only the one below it.
 
 | Repository | Layers |
 |---|---|
-| `spend-cairn-api` | Controller, service, repository, inside each module |
+| `spend-cairn-api` | Controller, service, repository, each a package inside its module, except in `common` |
 | `spend-cairn-android` | Compose screen, ViewModel, repository, Retrofit API |
 | `spend-cairn-ai` | Route, service or LangGraph graph, client for Claude or the backend |
 
@@ -265,7 +267,7 @@ CREATE POLICY own_rows ON expense
   WITH CHECK (user_id = nullif(current_setting('app.user_id', true), '')::uuid);
 ```
 
-The value is set with `set_config('app.user_id', ?, true)`, which lasts for one transaction only. A reused connection therefore cannot carry over another user.
+The value is set with `set_config('app.user_id', ?, true)`, which lasts for one transaction only. A reused connection therefore cannot carry over another user. In the backend, `UserTransaction` sets it, for queries through JPA too ([decision 0011](decisions/0011-jpa-for-database-access.md)).
 
 **Database accounts:** `sc_owner` owns the tables and runs migrations. `sc_app` is used by the application and cannot bypass row security. Neither is a superuser. No migration creates `sc_app`, because `sc_owner` may not create accounts. On the server, `infra/start.sh` creates it, and sets its password, before it starts the backend. It does this as `postgres`, inside the database's container. On the server, `infra/db-init.sh` creates `sc_owner` with the database, and PostgreSQL's own superuser `postgres` has no password, so it works only from inside the database's container.
 
