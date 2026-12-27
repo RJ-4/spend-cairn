@@ -32,7 +32,7 @@ None of these block the plan.
 | # | Question | Used for now | Recommendation |
 |---|---|---|---|
 | Q1 | How long can the app go unused before the user must log in again? The 7 days were assumed when this was a website. Someone who opens the app only now and then would have to log in often. | **30 days**, decided on 27 December 2026 | Decided, as the login is encrypted on a personal phone |
-| Q2 | Is it fine that adding an expense needs an internet connection? If there is none, the form keeps what was typed, but only while the app stays open. | Yes | Yes for the MVP. Offline use would add a lot of work. |
+| Q2 | Is it fine that adding an expense needs an internet connection? If there is none, the form keeps what was typed, but only while the app stays open. | **Yes**, decided on 28 December 2026 | Decided for the MVP, as offline use would add a lot of work |
 | Q3 | Do all the Android phones in the group run Android 10 or later? | Yes | Ask them before R2 |
 
 ### 1.3 Decisions made on 23 December 2026

@@ -234,6 +234,17 @@ In **Systems Manager → Parameter Store → Create parameter**, once for each:
 
 **Changing a value later,** for example to let one more person in: change the parameter, then press **Deploy** or run `start.sh` (section 11). The backend restarts with the new value.
 
+**If a login fails,** the app's message says where to look:
+
+- **Google sign-in did not work:** the sign-in on the phone failed. Check that the phone has a Google account, and that **Clients** has an **Android** client for this version of the app ([the app's README](https://github.com/RJ-4/spend-cairn-android#set-up-google-login)).
+- **SpendCairn could not log you in:** the server did not accept the login. Try once more, then run this in the server's **Session Manager** window:
+
+  ```bash
+  sudo docker logs --since 1h spend-cairn-api-1 2>&1 | grep -E 'auth/|ERROR|Exception|Caused by'
+  ```
+
+  `status=401` for `/api/v1/auth/google` means that the server refused Google's token. First compare `/spend-cairn/google-client-id` with the Web client ID, because one typo there refuses every login. After a change, press **Deploy**.
+
 ## 10. Alert topic
 
 The server's alerts go to an email address through a topic.
