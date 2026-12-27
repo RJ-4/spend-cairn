@@ -1,9 +1,11 @@
 # Everything that runs on the server (docs/technical-design.md section 2). Start it with
-# start.sh, which reads the four values that are never in Git:
+# start.sh, which reads the six values that are never in Git:
 #   REGISTRY           the address of our image storage, which holds the account number
 #   SERVER_ADDRESS     the server's public IP address
 #   DB_OWNER_PASSWORD  from Parameter Store, the password of sc_owner
 #   DB_APP_PASSWORD    from Parameter Store, the password of sc_app
+#   GOOGLE_CLIENT_ID   from Parameter Store, the "Web" client ID of the Google login
+#   ALLOWED_EMAILS     from Parameter Store, the addresses that may log in
 #
 # The memory limits are those of design section 1.2.
 
@@ -41,6 +43,9 @@ services:
       SPENDCAIRN_DB_PASSWORD: ${DB_APP_PASSWORD:?}
       SPENDCAIRN_DB_OWNER_USER: sc_owner
       SPENDCAIRN_DB_OWNER_PASSWORD: ${DB_OWNER_PASSWORD:?}
+      # The Google login (design section 5.1). Without both, nobody can log in.
+      SPENDCAIRN_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?}
+      SPENDCAIRN_ALLOWED_EMAILS: ${ALLOWED_EMAILS:?}
     depends_on:
       db:
         condition: service_healthy

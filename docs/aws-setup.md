@@ -81,7 +81,7 @@ The policy lets the server download our images, read our secrets and send alerts
 
 **When the policy file changes:** open the role, open the inline policy `spend-cairn-server`, choose **Edit** and **JSON**, replace everything with the file's new contents, and save.
 
-**Secrets** are kept in **Parameter Store**, under `/spend-cairn/`. Section 9 creates them.
+**Secrets** and the settings of the Google login are kept in **Parameter Store**, under `/spend-cairn/`. Section 9 creates them. The policy above lets the server read everything there.
 
 `AmazonSSMManagedInstanceCore` also lets the server read **every** parameter in this account. Keep nothing there that the server must not see.
 
@@ -196,7 +196,7 @@ Only the `main` branch of `spend-cairn-api` and of `spend-cairn-ai` may use the 
 
 The ARN contains your account number, so copy it nowhere else.
 
-## 9. Database passwords
+## 9. Database passwords and login settings
 
 The database has two accounts ([design 3.1](technical-design.md#31-keeping-users-data-separate)). Their passwords are kept in Parameter Store, and are created by hand so that they are never in Git or a chat.
 
@@ -214,6 +214,25 @@ Make two different passwords of at least 32 letters and digits, for example with
 **Changing a password later:**
 - **`sc_app`:** change the parameter, then press **Deploy** or run `start.sh` (section 11). It gives `sc_app` the new password at every start.
 - **`sc_owner`:** PostgreSQL takes it only when the database is first created, so changing the parameter is not enough. Change the database's password together with it.
+
+### Google login
+
+The backend checks each login against the app's client ID, and lets in only the listed email addresses ([design 5.1](technical-design.md#51-google-login-without-a-website-or-domain)). Neither value is in Git. Create both **before the first deployment that has the login**: without them `start.sh` stops and changes nothing.
+
+The client ID is in the Google Cloud console, under **Google Auth Platform → Clients**: the client of type **Web application**, not one of the Android ones.
+
+In **Systems Manager → Parameter Store → Create parameter**, once for each:
+
+| Setting | Client ID | Allowed emails |
+|---|---|---|
+| Name | `/spend-cairn/google-client-id` | `/spend-cairn/allowed-emails` |
+| Tier | **Standard** | **Standard** |
+| Type | **String**: it is not a secret, as the app holds it too | **SecureString**: it holds people's addresses |
+| KMS key source and ID | | My current account, `alias/aws/ssm` |
+| Value | The **Web** client ID | The addresses that may log in, separated by commas, such as `person@example.com,other@example.com` |
+| Tags | The `project` tag | The `project` tag |
+
+**Changing a value later,** for example to let one more person in: change the parameter, then press **Deploy** or run `start.sh` (section 11). The backend restarts with the new value.
 
 ## 10. Alert topic
 
@@ -233,7 +252,7 @@ The server's role may publish to this topic and to no other (section 3).
 
 ## 11. Start the app
 
-This needs a release of both services (section 8) and the passwords (section 9). The server keeps a copy of this repository, and [`infra/start.sh`](../infra/start.sh) starts the containers of [`infra/compose.yaml`](../infra/compose.yaml) from it: Caddy, the backend, the AI service and PostgreSQL.
+This needs a release of both services (section 8), and the passwords and login settings (section 9). The server keeps a copy of this repository, and [`infra/start.sh`](../infra/start.sh) starts the containers of [`infra/compose.yaml`](../infra/compose.yaml) from it: Caddy, the backend, the AI service and PostgreSQL.
 
 A server that was set up before the setup installed AWS's command line tool needs that first: [run the setup again](#run-the-setup-again).
 
@@ -252,7 +271,7 @@ sudo git -C /opt/spend-cairn checkout --detach origin/main
 sudo bash /opt/spend-cairn/infra/start.sh
 ```
 
-It worked if the last line is `spend-cairn-start: everything is running`, after four lines with `PASS`. At every start, it also creates the backend's database account `sc_app`, or sets its password again, and says `database account of the backend: ready`. It also installs the daily certificate check (section 12). It prints no account number, address or password, so you can copy all of it into a report. The containers start again by themselves after a restart of the server.
+It worked if the last line is `spend-cairn-start: everything is running`, after four lines with `PASS`. At every start, it also creates the backend's database account `sc_app`, or sets its password again, and says `database account of the backend: ready`. It also installs the daily certificate check (section 12). It prints no account number, address, password or login setting, so you can copy all of it into a report. The containers start again by themselves after a restart of the server.
 
 The database is created on the first start only, by [`infra/db-init.sh`](../infra/db-init.sh). If that fails, the backend cannot sign in, and a new start does not try again. The top of the file says how to recover.
 
@@ -322,6 +341,7 @@ The run's summary shows the service versions and how long the app did not answer
 **When it fails**, the full output is in **Systems Manager → Run Command → Command history**. It holds the containers' log lines, with addresses hidden. Check it before you copy any of it.
 
 - *No longer stored in ECR:* that version's image was deleted (section 2). Nothing was changed. Choose a newer tag.
+- *`… could not be read from Parameter Store`:* the line names a setting of the Google login. Create it, or correct its name (section 9). Nothing was changed.
 - *A check failed:* the server may run the new version in part. Run Deploy with the last tag that worked.
 - *No server took the command:* the server is stopped, or AWS's agent is not running (section 7).
 

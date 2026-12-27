@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Starts or updates SpendCairn on the server: the containers of compose.yaml,
-# with the image storage, the server's address and the database passwords read on
-# the server itself. It also creates the database account of the backend. Run it
-# there, as root:
+# with the image storage, the server's address, the database passwords and the
+# settings of the Google login read on the server itself. It also creates the
+# database account of the backend. Run it there, as root:
 #
 #   sudo bash /opt/spend-cairn/infra/start.sh
 #
@@ -11,10 +11,10 @@
 # Parameters: none.
 # Returns: exit status 0 when both services are healthy, HTTPS answers with a
 # trusted certificate and the AI service cannot reach the database.
-# Fails: exit status 3 when an image is no longer stored in ECR or cannot be
-# downloaded, and then nothing was changed. Exit status 1 when a start, the
-# database account or a check fails, and the failing command's status when a
-# setting cannot be read.
+# Fails: exit status 3 when a setting of the Google login cannot be read, or an
+# image is no longer stored in ECR or cannot be downloaded, and then nothing was
+# changed. Exit status 1 when a start, the database account or a check fails, and
+# the failing command's status when another setting cannot be read.
 set -euo pipefail
 # Without this, a failure inside $(...) would be missed.
 shopt -s inherit_errexit
@@ -29,6 +29,8 @@ readonly METADATA_URL='http://169.254.169.254/latest'
 readonly AWS_CLI='/snap/bin/aws'
 readonly OWNER_PASSWORD_PARAMETER='/spend-cairn/db-owner-password'
 readonly APP_PASSWORD_PARAMETER='/spend-cairn/db-app-password'
+readonly CLIENT_ID_PARAMETER='/spend-cairn/google-client-id'
+readonly ALLOWED_EMAILS_PARAMETER='/spend-cairn/allowed-emails'
 # The exit status when nothing was changed. deploy.sh relies on it.
 readonly NOTHING_CHANGED=3
 
@@ -66,19 +68,21 @@ metadata() {
   curl -fsS --retry 5 -H "X-aws-ec2-metadata-token: $token" "$METADATA_URL/$1"
 }
 
-# Reads one secret from Parameter Store.
-# Parameters: the secret's name. Reads REGION.
-# Returns: 0 and prints the secret. Fails: with the status of AWS's tool.
-secret() {
+# Reads one value from Parameter Store, and decrypts it if it is a secret.
+# Parameters: the value's name. Reads REGION.
+# Returns: 0 and prints the value. Fails: with the status of AWS's tool.
+parameter() {
   "$AWS_CLI" ssm get-parameter --region "$REGION" --name "$1" --with-decryption \
     --query Parameter.Value --output text 2> >(hide >&2)
 }
 
 # Sets what compose.yaml needs, as environment variables: REGISTRY,
-# SERVER_ADDRESS, DB_OWNER_PASSWORD and DB_APP_PASSWORD. None of them is printed
-# or saved in a file of ours. It also sets REGION, the server's AWS region.
+# SERVER_ADDRESS, DB_OWNER_PASSWORD, DB_APP_PASSWORD, GOOGLE_CLIENT_ID and
+# ALLOWED_EMAILS. None of them is printed or saved in a file of ours. It also
+# sets REGION, the server's AWS region.
 # Parameters: none.
-# Returns: 0. Fails: when one of them cannot be read.
+# Returns: 0. Fails: with 3 when a setting of the Google login cannot be read,
+# after naming its parameter, and otherwise when another one cannot be read.
 load_settings() {
   REGION=$(metadata meta-data/placement/region)
   SERVER_ADDRESS=$(metadata meta-data/public-ipv4)
@@ -89,10 +93,21 @@ import json
 print(next(iter(json.load(open("/root/.docker/config.json"))["credHelpers"])))
 ')
 
-  DB_OWNER_PASSWORD=$(secret "$OWNER_PASSWORD_PARAMETER")
-  DB_APP_PASSWORD=$(secret "$APP_PASSWORD_PARAMETER")
+  DB_OWNER_PASSWORD=$(parameter "$OWNER_PASSWORD_PARAMETER")
+  DB_APP_PASSWORD=$(parameter "$APP_PASSWORD_PARAMETER")
 
-  export REGISTRY SERVER_ADDRESS DB_OWNER_PASSWORD DB_APP_PASSWORD
+  # Without these nobody could log in, so a missing one must not go unnoticed.
+  GOOGLE_CLIENT_ID=$(parameter "$CLIENT_ID_PARAMETER") || {
+    say "$CLIENT_ID_PARAMETER could not be read from Parameter Store"
+    return "$NOTHING_CHANGED"
+  }
+  ALLOWED_EMAILS=$(parameter "$ALLOWED_EMAILS_PARAMETER") || {
+    say "$ALLOWED_EMAILS_PARAMETER could not be read from Parameter Store"
+    return "$NOTHING_CHANGED"
+  }
+
+  export REGISTRY SERVER_ADDRESS DB_OWNER_PASSWORD DB_APP_PASSWORD \
+    GOOGLE_CLIENT_ID ALLOWED_EMAILS
 }
 
 # Checks that ECR still has each of our images that compose.yaml names. ECR
@@ -226,8 +241,9 @@ install_certificate_check() {
 # starts or updates the containers, installs the certificate check and checks
 # the containers.
 # Parameters: none.
-# Returns: 0 when every check passes. Fails: with 3 when the images cannot be
-# had, before anything is changed, and with 1 otherwise.
+# Returns: 0 when every check passes. Fails: with 3 when the images or a setting
+# of the Google login cannot be had, before anything is changed, with the failing
+# command's status when another setting cannot be read, and with 1 otherwise.
 main() {
   if [[ $(id -u) -ne 0 ]]; then
     say "run it with sudo"
