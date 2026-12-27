@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Starts or updates SpendCairn on the server: the containers of compose.yaml,
-# with the image storage, the server's address and the database password read on
-# the server itself. Run it there, as root:
+# with the image storage, the server's address and the database passwords read on
+# the server itself. It also creates the database account of the backend. Run it
+# there, as root:
 #
 #   sudo bash /opt/spend-cairn/infra/start.sh
 #
@@ -11,8 +12,9 @@
 # Returns: exit status 0 when both services are healthy, HTTPS answers with a
 # trusted certificate and the AI service cannot reach the database.
 # Fails: exit status 3 when an image is no longer stored in ECR or cannot be
-# downloaded, and then nothing was changed. Exit status 1 when a start or a
-# check fails, and the failing command's status when a setting cannot be read.
+# downloaded, and then nothing was changed. Exit status 1 when a start, the
+# database account or a check fails, and the failing command's status when a
+# setting cannot be read.
 set -euo pipefail
 # Without this, a failure inside $(...) would be missed.
 shopt -s inherit_errexit
@@ -25,7 +27,8 @@ export HOME=/root
 readonly METADATA_URL='http://169.254.169.254/latest'
 # server-setup.sh installs it here.
 readonly AWS_CLI='/snap/bin/aws'
-readonly PASSWORD_PARAMETER='/spend-cairn/db-owner-password'
+readonly OWNER_PASSWORD_PARAMETER='/spend-cairn/db-owner-password'
+readonly APP_PASSWORD_PARAMETER='/spend-cairn/db-app-password'
 # The exit status when nothing was changed. deploy.sh relies on it.
 readonly NOTHING_CHANGED=3
 
@@ -63,9 +66,17 @@ metadata() {
   curl -fsS --retry 5 -H "X-aws-ec2-metadata-token: $token" "$METADATA_URL/$1"
 }
 
+# Reads one secret from Parameter Store.
+# Parameters: the secret's name. Reads REGION.
+# Returns: 0 and prints the secret. Fails: with the status of AWS's tool.
+secret() {
+  "$AWS_CLI" ssm get-parameter --region "$REGION" --name "$1" --with-decryption \
+    --query Parameter.Value --output text 2> >(hide >&2)
+}
+
 # Sets what compose.yaml needs, as environment variables: REGISTRY,
-# SERVER_ADDRESS and DB_OWNER_PASSWORD. None of them is printed or saved in a
-# file of ours. It also sets REGION, the server's AWS region.
+# SERVER_ADDRESS, DB_OWNER_PASSWORD and DB_APP_PASSWORD. None of them is printed
+# or saved in a file of ours. It also sets REGION, the server's AWS region.
 # Parameters: none.
 # Returns: 0. Fails: when one of them cannot be read.
 load_settings() {
@@ -78,11 +89,10 @@ import json
 print(next(iter(json.load(open("/root/.docker/config.json"))["credHelpers"])))
 ')
 
-  DB_OWNER_PASSWORD=$("$AWS_CLI" ssm get-parameter --region "$REGION" \
-    --name "$PASSWORD_PARAMETER" --with-decryption \
-    --query Parameter.Value --output text 2> >(hide >&2))
+  DB_OWNER_PASSWORD=$(secret "$OWNER_PASSWORD_PARAMETER")
+  DB_APP_PASSWORD=$(secret "$APP_PASSWORD_PARAMETER")
 
-  export REGISTRY SERVER_ADDRESS DB_OWNER_PASSWORD
+  export REGISTRY SERVER_ADDRESS DB_OWNER_PASSWORD DB_APP_PASSWORD
 }
 
 # Checks that ECR still has each of our images that compose.yaml names. ECR
@@ -109,6 +119,25 @@ check_images_stored() {
     fi
   done <<<"$images"
   return "$missing"
+}
+
+# Creates sc_app, the database account that the backend signs in with, or sets
+# its password again, so it is safe to repeat. sc_owner may not create accounts,
+# so this is done as postgres, inside the database's container, which needs no
+# password there. The password reaches psql in the environment, so it is never
+# part of a command line.
+# Parameters: none. Reads DB_APP_PASSWORD. The database must be running.
+# Returns: 0. Fails: when a statement fails.
+create_app_account() {
+  compose exec -T -e DB_APP_PASSWORD db psql -v ON_ERROR_STOP=1 -v VERBOSITY=terse \
+    --no-psqlrc --quiet --username postgres --dbname postgres <<'SQL'
+-- A failed statement is written to the log, and one below holds the password.
+SET log_min_error_statement = panic;
+\getenv password DB_APP_PASSWORD
+SELECT 'CREATE ROLE sc_app' WHERE NOT EXISTS
+  (SELECT FROM pg_roles WHERE rolname = 'sc_app') \gexec
+ALTER ROLE sc_app LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD :'password';
+SQL
 }
 
 # Asks a health endpoint from inside the AI service's container.
@@ -193,8 +222,9 @@ install_certificate_check() {
   say "daily certificate check: installed"
 }
 
-# Downloads the images, starts or updates the containers, installs the
-# certificate check and checks the containers.
+# Downloads the images, starts the database, creates the backend's account,
+# starts or updates the containers, installs the certificate check and checks
+# the containers.
 # Parameters: none.
 # Returns: 0 when every check passes. Fails: with 3 when the images cannot be
 # had, before anything is changed, and with 1 otherwise.
@@ -216,6 +246,17 @@ main() {
     return "$NOTHING_CHANGED"
   fi
   say "images: downloaded"
+  # The account must exist before the backend starts, and it is made inside the
+  # running database.
+  if ! compose up --detach --wait --wait-timeout 180 db 2>&1 | hide; then
+    show_logs
+    return 1
+  fi
+  if ! create_app_account 2>&1 | hide; then
+    say "database account of the backend: FAIL"
+    return 1
+  fi
+  say "database account of the backend: ready"
   if ! compose up --detach --remove-orphans 2>&1 | hide; then
     show_logs
     return 1

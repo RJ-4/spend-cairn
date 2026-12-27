@@ -267,7 +267,7 @@ CREATE POLICY own_rows ON expense
 
 The value is set with `set_config('app.user_id', ?, true)`, which lasts for one transaction only. A reused connection therefore cannot carry over another user.
 
-**Database accounts:** `sc_owner` owns the tables and runs migrations. `sc_app` is used by the application and cannot bypass row security. Neither is a superuser. Until [#93](https://github.com/RJ-4/spend-cairn/issues/93), the server has no `sc_app` and its backend still connects as `sc_owner`. No migration creates `sc_app`, because `sc_owner` may not create accounts. On the server, `infra/db-init.sh` creates `sc_owner` with the database, and PostgreSQL's own superuser `postgres` has no password, so it works only from inside the database's container.
+**Database accounts:** `sc_owner` owns the tables and runs migrations. `sc_app` is used by the application and cannot bypass row security. Neither is a superuser. No migration creates `sc_app`, because `sc_owner` may not create accounts. On the server, `infra/start.sh` creates it, and sets its password, before it starts the backend. It does this as `postgres`, inside the database's container. On the server, `infra/db-init.sh` creates `sc_owner` with the database, and PostgreSQL's own superuser `postgres` has no password, so it works only from inside the database's container.
 
 A few tasks need data across users. Each is a narrow database function owned by `sc_owner` that returns only what is listed:
 
@@ -547,7 +547,7 @@ In `spend-cairn`, the pipeline runs ShellCheck on the server's scripts, checks t
 
 **Release and deployment**
 
-The server keeps a copy of `spend-cairn` in `/opt/spend-cairn`. `infra/start.sh` reads the database password from Parameter Store with AWS's command line tool, and the server's address and image storage from the server itself, so none of them is in Git. It then starts the containers of `infra/compose.yaml` and checks them.
+The server keeps a copy of `spend-cairn` in `/opt/spend-cairn`. `infra/start.sh` reads the two database passwords from Parameter Store with AWS's command line tool, and the server's address and image storage from the server itself, so none of them is in Git. It then starts the database, creates the backend's account `sc_app` in it, starts the other containers of `infra/compose.yaml` and checks them.
 
 Both are workflows that you start with GitHub's "Run workflow" button. Only people with write access to the repository can use it, and only the owner has that access. Anyone added as a collaborator could use both buttons, so first put them behind a GitHub environment that needs the owner's approval.
 

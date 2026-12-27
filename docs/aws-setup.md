@@ -204,14 +204,16 @@ Make two different passwords of at least 32 letters and digits, for example with
 
 | Setting | Value | Reason |
 |---|---|---|
-| Name | `/spend-cairn/db-owner-password`, then `/spend-cairn/db-app-password` | The first is read by `start.sh`. The second is for the account that step 2.1 creates. |
+| Name | `/spend-cairn/db-owner-password`, then `/spend-cairn/db-app-password` | `start.sh` reads both: the first for `sc_owner`, the second for `sc_app` |
 | Tier | **Standard** | Free |
 | Type | **SecureString** | Stored encrypted |
 | KMS key source and ID | My current account, `alias/aws/ssm` | AWS's own key, which is free |
 | Value | The password | |
 | Tags | The `project` tag | |
 
-PostgreSQL takes the password only when the database is first created. Changing the parameter later does not change the database's password, so change both together.
+**Changing a password later:**
+- **`sc_app`:** change the parameter, then press **Deploy** or run `start.sh` (section 11). It gives `sc_app` the new password at every start.
+- **`sc_owner`:** PostgreSQL takes it only when the database is first created, so changing the parameter is not enough. Change the database's password together with it.
 
 ## 10. Alert topic
 
@@ -250,7 +252,7 @@ sudo git -C /opt/spend-cairn checkout --detach origin/main
 sudo bash /opt/spend-cairn/infra/start.sh
 ```
 
-It worked if the last line is `spend-cairn-start: everything is running`, after four lines with `PASS`. It also installs the daily certificate check (section 12). It prints no account number, address or password, so you can copy all of it into a report. The containers start again by themselves after a restart of the server.
+It worked if the last line is `spend-cairn-start: everything is running`, after four lines with `PASS`. At every start, it also creates the backend's database account `sc_app`, or sets its password again, and says `database account of the backend: ready`. It also installs the daily certificate check (section 12). It prints no account number, address or password, so you can copy all of it into a report. The containers start again by themselves after a restart of the server.
 
 The database is created on the first start only, by [`infra/db-init.sh`](../infra/db-init.sh). If that fails, the backend cannot sign in, and a new start does not try again. The top of the file says how to recover.
 
