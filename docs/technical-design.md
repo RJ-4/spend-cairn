@@ -357,6 +357,14 @@ An acceptance stores the version and the time in `app_user`, for the user of the
 
 A rollback to an earlier backend also brings back its notice. Users who accepted a newer version are then asked to accept the earlier one.
 
+**What the app does**
+
+- **Start:** with a stored token it asks `GET /me`. A 401 deletes the token and shows the login screen.
+- **Login screen:** it loads the notice for its link, and says that continuing confirms age 18 or older and accepts the notice.
+- **Accepting:** only directly after **Continue with Google**, and only for an account that never accepted any version, the app sends the acceptance of the version it loaded. In every other case where the current version is not accepted, it shows the notice with a button that accepts and confirms the age, and one that logs out instead.
+- **Refusals:** 426 shows the update screen, `NOT_OPEN` the not-open screen, and no connection its own screen with **Retry**. Other errors, the rate limit included, show a message.
+- **Logout:** the app deletes its token first, then tells the server, and clears the Google account choice. So logout works without a connection.
+
 **Behaviour to note**
 - **Adding:** the app creates the expense ID. Sending the same one again returns the saved expense, so a double tap or retry is harmless.
 - **Editing:** `PATCH` sends only changed fields and the `version` it started from. An old version gives 409 (EXP-7). A category counts as chosen by the user only if it was sent.
