@@ -323,11 +323,23 @@ A logged-in request sends `Authorization: Bearer <token>`.
 | `POST /auth/logout`, no body | 204 |
 | No token, or one that is unknown or has ended | 401 `UNAUTHENTICATED` |
 
+**Every request** (section 5.3)
+
+Every request under `/api/` sends `X-App-Version: <version>`, the app's version name, such as `0.1.0`. A suffix such as `-debug` is ignored.
+
+| Request | Answer |
+|---|---|
+| No version, one that is not `x.y.z`, or one below the server's minimum | 426 `UPDATE_REQUIRED`, with `"minimumVersion": "x.y.z"` |
+| More than 100 requests in a minute | 429 `RATE_LIMITED`, with the header `Retry-After` in seconds |
+| A body over 64 KB | 413 `REQUEST_TOO_LARGE` |
+| A body sent without its length (`Transfer-Encoding`) | 411 `LENGTH_REQUIRED` |
+| A session of a blocked user | 403 `BLOCKED` |
+
 **Behaviour to note**
 - **Adding:** the app creates the expense ID. Sending the same one again returns the saved expense, so a double tap or retry is harmless.
 - **Editing:** `PATCH` sends only changed fields and the `version` it started from. An old version gives 409 (EXP-7). A category counts as chosen by the user only if it was sent.
 - **Not found:** another user's expense returns 404, the same as one that does not exist.
-- **App version:** every request states the app version. If it is below the server's minimum, the answer is `UPDATE_REQUIRED` (APP-2).
+- **App version:** an app below the server's minimum is told to update and can do nothing else (APP-2).
 - **Compatibility:** fields can be added, but not renamed or removed while an older app version is allowed. The app ignores fields it does not know.
 
 ---
@@ -371,11 +383,20 @@ This flow has no redirect to a web page, so **no domain is needed**. Setup in Go
 
 1. App version
 2. Rate limit: per user if the session is valid, otherwise per IP address
-3. Valid session, or 401. Login endpoints and the health check are exempt.
-4. User not blocked
-5. Maintenance mode off, or the user is an admin. Otherwise 503.
-6. Privacy notice accepted, except for profile, notice, logout and deletion
-7. Admin role, for `/admin`
+3. Size of the request body
+4. Valid session, or 401. Login endpoints are exempt.
+5. User not blocked
+6. Maintenance mode off, or the user is an admin. Otherwise 503.
+7. Privacy notice accepted, except for profile, notice, logout and deletion
+8. Admin role, for `/admin`
+
+Steps 1 to 5 are built. They apply to every path under `/api/`, and not to the health check.
+
+- **App version:** compared number by number with the server's minimum, `SPENDCAIRN_MIN_APP_VERSION`, by default `0.1.0`. To raise it on the server, set it for the backend in `infra/compose.yaml` and deploy.
+- **Rate limit (LIM-1):** 100 requests in any minute: each request counts for one minute from when it was made. A refused request does not count, so a caller who waits as long as `Retry-After` says gets in. The session is looked up first, so that a logged-in user is counted by account. Requests with a made-up token count for the address.
+- **The store of the counts** is in the backend's memory, so a restart forgets them. It holds at most 10,000 users and addresses, about 30 MB at the worst. When it is full, the one that has been quiet for the longest is forgotten and starts again from 0. A new caller is never refused because the store is full.
+- **IP address:** Caddy replaces any `X-Forwarded-For` of the caller with the address that it sees, and the backend reads the header only from a private address, which on the server means from a container. So a caller cannot choose the address. Caddy must not be given `trusted_proxies`, unless another proxy is ever put in front of it. No log holds the address (SEC-6).
+- **Body:** at most 64 KB, and it must state its length, so that a caller without a session cannot make the server read and keep a large one. A later feature that needs more changes this.
 
 **Admins** are listed by email in server configuration. The role is worked out on each request and never stored. In maintenance mode, a login is checked first, and then refused if the person is not an admin.
 
