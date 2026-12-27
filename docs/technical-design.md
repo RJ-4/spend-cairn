@@ -403,10 +403,40 @@ The expense in a 201 or 200 has `id`, `date`, `description`, `notes` (or `null`)
 - **At the same moment:** two identical requests create one expense, and both succeed: one gets 201 and the other 200.
 - **Safe answers:** messages and details never repeat the sent values. Nothing that a caller sends gives a 500.
 
+**View, edit and delete an expense** (EXP-6, EXP-7, EXP-8, MON-4, MON-7, CAT-1, SEC-1)
+
+All three need a session and the accepted privacy notice.
+
+| Request | Answer |
+|---|---|
+| `GET /expenses/{id}` | 200 with the expense, the same body as adding returns |
+| `PATCH /expenses/{id}` with `version` and the changed fields | 200 with the expense after the edit |
+| `DELETE /expenses/{id}`, no `version` needed | 204 with no body. The row is removed for good, so the app asks for confirmation first (EXP-8). |
+| Any of the three, with an `id` that does not exist, was deleted, belongs to another user or is not a UUID of the usual 36-character form | 404 `NOT_FOUND`, with the same fixed `detail` in each case |
+
+The body of a `PATCH` is JSON:
+
+- **`version`:** required. A JSON integer: the version that the edit started from.
+- **Changed fields only,** among `date`, `description`, `notes`, `paymentMode`, `billAmount`, `paidAmount`, `expectedBackAmount`, `repaymentStatus` and `category`. Their rules and formats are those of adding. As there, a field sent as `null` counts as not sent and an unknown field is ignored. The `id` cannot be changed. Blank notes, such as `""`, remove the notes.
+
+A `PATCH` is checked in this order, and the first failure is the answer. A body that cannot be read at all is 400 `INVALID_REQUEST`, as when adding.
+
+1. **The expense is looked up,** before anything in the body is checked. So an `id` with no expense of this user gives the 404 above, whatever fields the body holds.
+2. **A `version` that is missing or not a JSON integer:** 400 `INVALID_EXPENSE`, with `errors.version`.
+3. **A `version` that is not the stored one:** 409 `EXPENSE_CHANGED`, and nothing changes (EXP-7). The app then gets the latest with `GET`.
+4. **The rules,** on the expense as it would be after the edit: sent values over stored ones. A refusal is 400 `INVALID_EXPENSE`, with `errors` named as the request's fields. For example, a `billAmount` below the stored paid amount gives `errors.paidAmount`.
+
+- **Amounts:** changing `billAmount` does not change `paidAmount`. `myExpenseAmount` and `pendingBackAmount` come from the database's generated columns, as when adding.
+- **Repayment status (MON-4):** if expected back ends up 0, the status is removed, and a sent `repaymentStatus` is refused. If it ends up more than 0 and there is no status, the status becomes `PENDING`. Otherwise the stored status is kept, unless one is sent.
+- **Date (MON-7):** only a sent `date` changes it. A later change of the repayment status never does.
+- **Category (CAT-1):** a sent one is stored with source `USER`. Without one, the update writes neither `category` nor `category_source`, because from R3 the AI sets them without raising the version (section 7).
+- **Version:** each accepted edit raises it by exactly 1 and sets `updated_at`.
+- **At the same moment:** of two edits from the same version, exactly one succeeds and the other gets 409. An edit of an expense that was deleted meanwhile gets 404.
+- **Lost reply:** an edit that was saved but whose reply was lost is refused with 409 when sent again, because the version has moved on.
+- **Safe answers:** as for adding, also with an unusual `Accept` header.
+
 **Behaviour to note**
 - **Adding:** the app creates the expense ID, so a double tap or a retry creates one expense. A retry with other values is refused, so that a correction is not lost without a word.
-- **Editing:** `PATCH` sends only changed fields and the `version` it started from. An old version gives 409 (EXP-7). A category counts as chosen by the user only if it was sent.
-- **Not found:** reading, editing or deleting another user's expense returns 404, the same as for one that does not exist. Adding with its ID returns 409, as above.
 - **App version:** an app below the server's minimum is told to update and can do nothing else (APP-2).
 - **Compatibility:** fields can be added, but not renamed or removed while an older app version is allowed. The app ignores fields it does not know.
 
