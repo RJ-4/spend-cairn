@@ -395,7 +395,7 @@ Steps 1 to 5 are built. They apply to every path under `/api/`, and not to the h
 - **App version:** compared number by number with the server's minimum, `SPENDCAIRN_MIN_APP_VERSION`, by default `0.1.0`. To raise it on the server, set it for the backend in `infra/compose.yaml` and deploy.
 - **Rate limit (LIM-1):** 100 requests in any minute: each request counts for one minute from when it was made. A refused request does not count, so a caller who waits as long as `Retry-After` says gets in. The session is looked up first, so that a logged-in user is counted by account. Requests with a made-up token count for the address.
 - **The store of the counts** is in the backend's memory, so a restart forgets them. It holds at most 10,000 users and addresses, about 30 MB at the worst. When it is full, the one that has been quiet for the longest is forgotten and starts again from 0. A new caller is never refused because the store is full.
-- **IP address:** Caddy replaces any `X-Forwarded-For` of the caller with the address that it sees, and the backend reads the header only from a private address, which on the server means from a container. So a caller cannot choose the address. Caddy must not be given `trusted_proxies`, unless another proxy is ever put in front of it. No log holds the address (SEC-6).
+- **IP address:** Caddy replaces any `X-Forwarded-For` of the caller with the address that it sees, and the backend reads the header only from a private address, which on the server means from a container. So a caller cannot choose the address. Caddy must not be given `trusted_proxies`, unless another proxy is ever put in front of it. No log holds the address (section 10.1).
 - **Body:** at most 64 KB, and it must state its length, so that a caller without a session cannot make the server read and keep a large one. A later feature that needs more changes this.
 
 **Admins** are listed by email in server configuration. The role is worked out on each request and never stored. In maintenance mode, a login is checked first, and then refused if the person is not an admin.
@@ -570,7 +570,7 @@ Text in expenses could try to give the AI instructions. The protection does not 
 | Direct call to internal tools | Port 8081 is not published. It needs a shared secret and a turn token. |
 | Fake IP address to avoid limits | Only Caddy's forwarded address is trusted |
 | Leaked secrets | AWS Parameter Store (encrypted). Each container gets only its own secrets. |
-| Data in logs | Logs use an approved list of fields. Request bodies are never logged, and Caddy leaves out IP addresses and query strings. A test looks for planted values. |
+| Data in logs | Logs use an approved list of fields (section 10.1). Request bodies are never logged. Tests look for planted values. |
 | Server access | No SSH. The owner uses AWS Session Manager with multi-factor login. The Deploy workflow uses Systems Manager Run Command (section 11). |
 
 **Network**
@@ -579,6 +579,34 @@ Text in expenses could try to give the AI instructions. The protection does not 
 - PostgreSQL is on a private container network that only Spring Boot can join. The AI service cannot reach it.
 - Containers cannot use the server's AWS permissions. Spring Boot gets its own key, which can only send notification emails.
 - The disk and backups are encrypted.
+
+### 10.1 Logs
+
+No log holds personal data, expenses or chats (SEC-6). Instead of looking for such data, each log is limited to what is known to be safe ([decision 0010](decisions/0010-logs-with-approved-fields.md)).
+
+**Backend.** `logback.xml` sends everything, also what libraries log, through one class, `ApprovedFieldsLayout`. It writes these fields and nothing else:
+
+| Field | Written |
+|---|---|
+| Time (UTC), level, thread and logger | On every line |
+| Place in the code that logged: class, method and line | On a library's line, in place of its message |
+| Message, without the values filled into it | On our own lines |
+| `method`, `route`, `status`, `durationMs` | On one line for each request under `/api/` |
+| Exception class, SQLSTATE of a database error, places in the code, causes and suppressed exceptions | On an error |
+
+- The **route** is the pattern of the endpoint, such as `/api/v1/me`, never the address that was sent. It is `none` for a request that was refused before an endpoint was looked for, such as an old app version or a missing session. The **method** is one of HTTP's, or `OTHER`.
+- Never written: a library's message, an exception's message, markers and the logging context. So no names, email addresses, tokens, one-time values, request or response bodies, query strings, header values, SQL values or expense data.
+- Left out on purpose: the user's ID, which nothing needs yet, the caller's address, and requests for the health check, which come all the time.
+- An error that nothing catches on a thread, and a failed start, are logged in the same way.
+- Our own code puts a value into a log only under an approved name. A new one is added to the table above and to `APPROVED_KEYS`.
+
+**PostgreSQL.** The message of an error often quotes a value, its details a whole row, and then comes the statement. `infra/compose.yaml` therefore starts it so that the sessions which run statements log only `LOG`, `FATAL` and `PANIC` lines, without statements, details or parameters. Errors and warnings of those sessions are not logged: the backend logs each error with its SQLSTATE. Its other processes log warnings and errors as usual. Slow statements are not logged, which is PostgreSQL's default.
+
+**Caddy** logs no requests. When it logs an error of one, it leaves out the whole request, so also the caller's address, the path, the host and the headers.
+
+**AI service.** It gets no user data before R3. What it logs is settled before then.
+
+`SafeLogsTest` in `spend-cairn-api` plants values in everything a caller controls and in stored data, and looks for them in the output. `.github/scripts/test_server_logs.sh` does the same for PostgreSQL and Caddy in CI.
 
 ---
 
@@ -595,7 +623,7 @@ In `spend-cairn-api`, `spend-cairn-android` and `spend-cairn-ai`, each for its o
 2. Scan: Semgrep (code), Trivy (dependencies and images). Critical or high findings stop the build. In a server image, only those that have a fix do, and the others are listed in the run ([decision 0007](decisions/0007-image-findings-without-a-fix.md)). For Semgrep, `ERROR` counts as high. Trivy checks the libraries that the programs and their tests run with, not those of the build tools.
 3. For the backend and AI service only: build the ARM server image on an ARM machine, start it, call its health endpoint and scan it. It is not stored.
 
-In `spend-cairn`, the pipeline runs ShellCheck on the server's scripts, checks that Compose can read the Compose file and Caddy the Caddyfile, the tests of the Deploy workflow's scripts, the tests of the AWS check script with their coverage, Semgrep, Trivy on its Python packages, and the secret check. The AWS settings are not in files that Trivy could scan, and its standard checks do not cover Compose files. The script checks the AWS settings instead (see "AWS resources" below).
+In `spend-cairn`, the pipeline runs ShellCheck on the server's scripts, checks that Compose can read the Compose file and Caddy the Caddyfile, that PostgreSQL and Caddy log no planted value, the tests of the Deploy workflow's scripts, the tests of the AWS check script with their coverage, Semgrep, Trivy on its Python packages, and the secret check. The AWS settings are not in files that Trivy could scan, and its standard checks do not cover Compose files. The script checks the AWS settings instead (see "AWS resources" below).
 
 **Release and deployment**
 
@@ -627,7 +655,7 @@ The reasons are in [decision 0003](decisions/0003-release-deployment-and-server.
 | HTTPS | Caddy gets a free Let's Encrypt certificate for the reserved IP address and renews it. Apps do not name the server when connecting to a bare IP address, so Caddy's `default_sni` must be set to that address. A systemd timer on the server checks it every day, and sends an alert through SNS if fewer than 2 days remain or HTTPS does not answer. |
 | Backups | Every night, a script on the server runs `pg_dump` and copies the file to a private, encrypted S3 bucket. Files are deleted after 7 days, so a missing backup sends an alert the same day. |
 | Restore test | In R1, restore into a second database on the server and compare row counts and totals. Write down the steps for a full rebuild. |
-| Logs | Sent to CloudWatch by Docker, kept 30 days |
+| Logs | Approved fields only (section 10.1). Sent to CloudWatch by Docker and kept 30 days, from plan step 5.3. |
 | Alerts and sign-up emails | Amazon SNS, which emails the admin and needs no domain. Alerts cover server failure, low disk space, repeated errors, and the AI cap at 80% and 100%. CloudWatch alarms send the first three, because a server that is down cannot report it. EC2 does not report disk use by itself, so the server must send it, with the CloudWatch agent or a small script. Choose in step 5.3, when the memory use is known. |
 | Budget | AWS budget alerts at 50%, 80% and 100% of ₹3,500 minus the AI costs, which are billed separately |
 | Updates | Ubuntu's security updates install automatically. Docker is not part of them and is updated by hand. Dependency updates are made by hand. PostgreSQL updates are done by hand after a backup. |
@@ -651,6 +679,7 @@ There is no permanent test server. Development and tests run on your PC and in t
 | AI accuracy | At least 100 Indian descriptions, such as "Zepto milk bread" and "FASTag recharge". Run when the prompt or model changes, because each run costs money. |
 | Chat | Scripted conversations covering spec section 4.8, including manipulation attempts. The key check is that the database never changes without Confirm. |
 | App | Unit tests for ViewModels and amounts, UI tests for adding, editing and filtering, and a check on a real phone before each release |
+| Logs (SEC-6) | Planted values in every field a caller controls and in stored data, also in requests that fail, and none may be in the output (section 10.1) |
 | Load and memory | k6 with the PERF-1 load, on the real server before others use it |
 
 **Coverage:** unit tests cover at least 80% of lines in each repository, and the pipeline fails below that. Backend tests that use the real PostgreSQL count. Composables do not, because UI tests check them. The reasons are in [decision 0002](decisions/0002-code-structure-and-coverage.md).
