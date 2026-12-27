@@ -266,7 +266,7 @@ These are part of the same app and appear only for admins. The server checks adm
 
 | ID | Requirement | Release |
 |---|---|---|
-| PRIV-1 | The notice is a few plain sentences: this is a private hobby project, what is stored, that redacted text goes to an AI provider outside India (from R3), that backups and the AI provider may keep copies for a while after deletion, and that sensitive details should not be entered. | R1 |
+| PRIV-1 | The notice is a few plain sentences: this is a private hobby project, what is stored, that redacted text goes to an AI provider outside India (from R3), that backups (and from R3 the AI provider) may keep copies for a while after deletion, and that sensitive details should not be entered. | R1 |
 | PRIV-2 | Users accept the notice again when it changes in a meaningful way. It changes in R3 and R4. | R1 |
 | PRIV-3 | Before text leaves our server, placeholders replace phone numbers, emails, PAN, Aadhaar, card and account numbers, UPI IDs and full vehicle numbers. This covers messages, descriptions, notes and tool results. | R3 |
 | PRIV-4 | Saved expenses and screens keep the user's original text. | R3 |
@@ -282,7 +282,7 @@ These are part of the same app and appear only for admins. The server checks adm
 | SEC-7 | Every build scans code and dependencies, and looks for leaked secrets. A release has no open critical or high issues. | R1 |
 | SEC-8 | The AI works only through fixed tools. It has no database access, cannot choose whose data it reads, and can only create drafts. | R4 |
 
-**Known limits, stated in the notice:** names of people in free text and partial numbers such as "car 1499" are not detected.
+**Known limits of the redaction:** names of people in free text and partial numbers such as "car 1499" are not detected.
 
 ---
 
