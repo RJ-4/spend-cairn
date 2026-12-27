@@ -308,10 +308,20 @@ JSON over HTTPS under `/api/v1`. Amounts are rupees as text with at most 2 decim
 | Request | Answer |
 |---|---|
 | `POST /auth/nonce`, no body | 200 `{"nonce": "…"}` |
-| `POST /auth/google` `{"idToken": "…"}` | 200 `{}`. The session token comes with plan step 2.3. |
+| `POST /auth/google` `{"idToken": "…"}` | 200 `{"token": "…"}`, the session token |
 | A token that fails any check of section 5.1 | 401 `LOGIN_FAILED` |
 | An email that is not on the list | 403 `NOT_OPEN` |
 | No token in the request | 400 `INVALID_REQUEST` |
+
+**Session**
+
+A logged-in request sends `Authorization: Bearer <token>`.
+
+| Request | Answer |
+|---|---|
+| `GET /me` | 200 `{"displayName": "…"}`. The other fields of the profile come with the steps that need them. |
+| `POST /auth/logout`, no body | 204 |
+| No token, or one that is unknown or has ended | 401 `UNAUTHENTICATED` |
 
 **Behaviour to note**
 - **Adding:** the app creates the expense ID. Sending the same one again returns the saved expense, so a double tap or retry is harmless.
@@ -349,7 +359,11 @@ This flow has no redirect to a web page, so **no domain is needed**. Setup in Go
 ### 5.2 Sessions
 
 - The phone stores the token encrypted with a key from Android's Keystore, and it is excluded from phone backups. The server stores only its hash.
-- A session ends when `last_used_at` is more than 7 days ago. That time is updated at most every 5 minutes.
+- The token is 256 random bits in base64url. The server stores the SHA-256 of that text.
+- A session ends when `last_used_at` is more than 30 days ago (AUTH-6). That time is updated at most every 5 minutes, so a session can end up to 5 minutes less than 30 days after the last request. Ended sessions are removed at the next login of any user.
+- Spring Security checks the session, with one filter of our own that reads the token ([decision 0009](decisions/0009-session-check.md)). Every path needs a session except `POST /auth/nonce`, `POST /auth/google` and `/actuator/health`, so a new endpoint is protected by itself. A path that does not exist therefore answers 401 without a session, and 404 with one.
+- There are no cookies and no server-side web sessions. CSRF protection is therefore off: it protects a login that a browser sends by itself, and here the app adds the header itself.
+- If the session cannot be looked up, for example because the database is down, the answer is 500, never 401. On 401 the app deletes its token.
 - Blocking, logout, "log out all" and account deletion remove rows from `login_session`, so they work immediately.
 - The account limit is checked under a lock, so two people signing up together cannot exceed it.
 
@@ -357,7 +371,7 @@ This flow has no redirect to a web page, so **no domain is needed**. Setup in Go
 
 1. App version
 2. Rate limit: per user if the session is valid, otherwise per IP address
-3. Valid session, or 401. Login endpoints are exempt.
+3. Valid session, or 401. Login endpoints and the health check are exempt.
 4. User not blocked
 5. Maintenance mode off, or the user is an admin. Otherwise 503.
 6. Privacy notice accepted, except for profile, notice, logout and deletion
