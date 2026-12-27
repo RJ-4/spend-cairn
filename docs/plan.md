@@ -169,7 +169,7 @@ The repositories are public, so all proof uses made-up data and contains no secr
 - [x] **3.2 View, edit and delete on the server** (`api`) MON-7, EXP-7, SEC-1: [api#18](https://github.com/RJ-4/spend-cairn-api/pull/18), [shared#123](https://github.com/RJ-4/spend-cairn/pull/123)
   - Build: the three endpoints, with a version check on edits.
   - Proof: an outdated edit is refused. Another user's expense gives exactly the same answer as one that does not exist. This test covers every endpoint from now on.
-- [x] **3.3 Periods, totals and list on the server** (`api`) LIST-2, LIST-3, LIST-4: [api#20](https://github.com/RJ-4/spend-cairn-api/pull/20)
+- [x] **3.3 Periods, totals and list on the server** (`api`) LIST-2, LIST-3, LIST-4: [api#20](https://github.com/RJ-4/spend-cairn-api/pull/20), [shared#125](https://github.com/RJ-4/spend-cairn/pull/125)
   - Build: `PeriodResolver`, `ReportingService` and the list.
   - Proof: tests for month ends, 29 February, 31 March, 1 April and midnight in India. Totals cover all matches, not only the first page. No item is skipped or repeated while scrolling.
 - [ ] **3.4 Amounts in the app** (`android`) MON-9
