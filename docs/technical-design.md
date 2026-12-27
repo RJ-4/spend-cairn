@@ -367,10 +367,45 @@ A rollback to an earlier backend also brings back its notice. Users who accepted
 - **Refusals:** 426 shows the update screen, `NOT_OPEN` the not-open screen, and no connection its own screen with **Retry**. Other errors, the rate limit included, show a message.
 - **Logout:** the app deletes its token first, then tells the server, and clears the Google account choice. So logout works without a connection.
 
+**Add an expense** (EXP-1, EXP-10, MON-1 to MON-5, MON-8)
+
+`POST /expenses` needs a session and the accepted privacy notice, like every new endpoint. The request is JSON:
+
+| Field | Rule | If not sent |
+|---|---|---|
+| `id` | A UUID made by the app | Refused |
+| `date` | `yyyy-MM-dd`, from 1900-01-01 to today in India (`Asia/Kolkata`, from a clock that tests can replace) | Refused |
+| `description` | Trimmed, then 1 to 200 characters | Refused |
+| `notes` | At most 1,000 characters. Blank notes are stored as none. | None |
+| `paymentMode` | `UPI`, `CASH`, `NETBANKING`, `CREDIT_CARD`, `DEBIT_CARD`, `PREPAID_CARD` or `WALLET_GIFT_CARD` | Refused |
+| `billAmount` | More than 0 and at most 100000000 | Refused |
+| `paidAmount` | From 0 to `billAmount` | `billAmount` |
+| `expectedBackAmount` | From 0 to `paidAmount` | 0 |
+| `repaymentStatus` | `PENDING`, `RECEIVED` or `NOT_COMING_BACK`. Refused when expected back is 0. | `PENDING` if expected back is more than 0, otherwise none |
+| `category` | `GROCERIES`, `DINING`, `BILLS_RECHARGES`, `FUEL_TRANSPORT`, `SHOPPING`, `ENTERTAINMENT`, `HEALTH`, `INSURANCE`, `TRAVEL`, `RENT_HOME`, `TAX_PAYMENTS` or `OTHER`. A sent one is stored with source `USER`. | `OTHER`, with source `DEFAULT` |
+
+- **Amounts** are JSON strings only: digits with at most 2 decimals, such as `"500"` or `"500.50"`. A JSON number, a sign, an exponent or a third decimal is refused.
+- **Characters** are counted as PostgreSQL counts them (code points). A NUL character is refused.
+
+| Request | Answer |
+|---|---|
+| A new `id` | 201 with the expense |
+| The `id` of an expense of this user, with the same values | 200 with the stored expense. Nothing changes. |
+| The `id` of an expense of this user, with any other value | 409 `EXPENSE_ID_CONFLICT` |
+| The `id` of an expense of another user | 409 `EXPENSE_ID_CONFLICT`, with the same body. It shows none of that expense. |
+| A field that breaks a rule | 400 `INVALID_EXPENSE`, with `errors`: one short message for each refused field, named as in the request |
+| A body that cannot be read at all | 400 `INVALID_REQUEST` |
+
+The expense in a 201 or 200 has `id`, `date`, `description`, `notes` (or `null`), `paymentMode`, `billAmount`, `paidAmount`, `expectedBackAmount`, `repaymentStatus` (or `null`), `myExpenseAmount`, `pendingBackAmount`, `category` and `version`. Its amounts are strings with exactly 2 decimals. `myExpenseAmount` and `pendingBackAmount` are read from the database's generated columns, never calculated in Java (MON-5).
+
+- **Retry (EXP-10):** the values are compared after defaults and trimming, and amounts by value, so `"500"` equals `"500.00"`. A `category` that is not sent matches any stored category whose source is not `USER`. A sent one must equal the stored category, with source `USER`. The reasons are in [decision 0013](decisions/0013-retry-with-changed-values.md).
+- **At the same moment:** two identical requests create one expense, and both succeed: one gets 201 and the other 200.
+- **Safe answers:** messages and details never repeat the sent values. Nothing that a caller sends gives a 500.
+
 **Behaviour to note**
-- **Adding:** the app creates the expense ID. Sending the same one again returns the saved expense, so a double tap or retry is harmless.
+- **Adding:** the app creates the expense ID, so a double tap or a retry creates one expense. A retry with other values is refused, so that a correction is not lost without a word.
 - **Editing:** `PATCH` sends only changed fields and the `version` it started from. An old version gives 409 (EXP-7). A category counts as chosen by the user only if it was sent.
-- **Not found:** another user's expense returns 404, the same as one that does not exist.
+- **Not found:** reading, editing or deleting another user's expense returns 404, the same as for one that does not exist. Adding with its ID returns 409, as above.
 - **App version:** an app below the server's minimum is told to update and can do nothing else (APP-2).
 - **Compatibility:** fields can be added, but not renamed or removed while an older app version is allowed. The app ignores fields it does not know.
 
