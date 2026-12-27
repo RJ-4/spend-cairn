@@ -589,12 +589,13 @@ No log holds personal data, expenses or chats (SEC-6). Instead of looking for su
 | Field | Written |
 |---|---|
 | Time (UTC), level, thread and logger | On every line |
-| Place in the code that logged: class, method and line | On a library's line, in place of its message |
-| Message, without the values filled into it | On our own lines |
+| Place in the code that logged: class, method and line | On a line that a library's code wrote, in place of its message |
+| Message, without the values filled into it | On a line that our own code wrote |
 | `method`, `route`, `status`, `durationMs` | On one line for each request under `/api/` |
 | Exception class, SQLSTATE of a database error, places in the code, causes and suppressed exceptions | On an error |
 
 - The **route** is the pattern of the endpoint, such as `/api/v1/me`, never the address that was sent. It is `none` for a request that was refused before an endpoint was looked for, such as an old app version or a missing session. The **method** is one of HTTP's, or `OTHER`.
+- A line is our own only if both the logger and the code that logged are ours. A library can log under the name of our class, as a Spring class that ours extends does.
 - Never written: a library's message, an exception's message, markers and the logging context. So no names, email addresses, tokens, one-time values, request or response bodies, query strings, header values, SQL values or expense data.
 - Left out on purpose: the user's ID, which nothing needs yet, the caller's address, and requests for the health check, which come all the time.
 - An error that nothing catches on a thread, and a failed start, are logged in the same way.
