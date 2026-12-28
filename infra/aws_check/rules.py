@@ -30,6 +30,11 @@ AWS_AUDIENCE = "sts.amazonaws.com"
 BUDGET_NAME = "spend-cairn-monthly"
 BUDGET_USD = 29
 ALERT_PERCENTAGES = (50, 80, 100)
+KEPT_BACKUP_DAYS = 7
+BACKUP_ALARM = "spend-cairn-backup-missing"
+ALERT_TOPIC = "spend-cairn-alerts"
+# The alarm sends its email when no backup was reported for this many hours.
+ALARM_HOURS = 26
 
 
 class Missing(Exception):
@@ -367,6 +372,85 @@ def check_budget(aws, policies):
     )
 
 
+def check_backup_bucket(aws, policies):
+    """Checks where the backups are kept: private, encrypted and deleted in time (SEC-3).
+
+    Args:
+        aws: The AWS account to read.
+        policies: Not used.
+
+    Returns:
+        A list of problems.
+
+    Raises:
+        ClientError: The bucket does not exist, or AWS refused a call.
+        BotoCoreError: AWS could not be reached.
+    """
+    bucket = aws.backup_bucket()
+    blocked = aws.public_access_block(bucket)
+
+    return _problems(
+        (len(blocked) == 4 and all(blocked.values()), "not all public access is blocked"),
+        (aws.bucket_encryption(bucket) == "AES256", "the default encryption is not SSE-S3"),
+        (aws.bucket_versioning(bucket) is None, "versioning is or was on, so old copies stay"),
+        (aws.bucket_policy(bucket) is None, "it has a bucket policy, which can give others access"),
+        (
+            _deletes_old_backups(aws.bucket_lifecycle(bucket)),
+            f"there is not exactly one rule that deletes every file after {KEPT_BACKUP_DAYS} days",
+        ),
+        (_tagged(aws.bucket_tags(bucket)), "the bucket does not have the tag"),
+    )
+
+
+def check_backup_alarm(aws, policies):
+    """Checks the alarm that sends an email when a backup is missing.
+
+    Args:
+        aws: The AWS account to read.
+        policies: Not used.
+
+    Returns:
+        A list of problems.
+
+    Raises:
+        Missing: There is no alarm with that name.
+        ClientError, BotoCoreError: AWS could not be read.
+    """
+    alarm = aws.alarm(BACKUP_ALARM)
+    if alarm is None:
+        raise Missing(f"there is no alarm {BACKUP_ALARM}")
+    actions = alarm.get("AlarmActions", [])
+
+    return _problems(
+        (
+            alarm.get("Namespace") == "SpendCairn"
+            and alarm.get("MetricName") == "BackupsStored"
+            and not alarm.get("Dimensions"),
+            "it does not watch SpendCairn's BackupsStored without dimensions",
+        ),
+        (
+            alarm.get("Statistic") == "Sum"
+            and alarm.get("ComparisonOperator") == "LessThanThreshold"
+            and alarm.get("Threshold") == 1,
+            "the condition is not: Sum lower than 1",
+        ),
+        (
+            alarm.get("Period") == 3600
+            and alarm.get("EvaluationPeriods") == ALARM_HOURS
+            and alarm.get("DatapointsToAlarm", ALARM_HOURS) == ALARM_HOURS,
+            f"it is not {ALARM_HOURS} out of {ALARM_HOURS} periods of 1 hour",
+        ),
+        (alarm.get("TreatMissingData") == "breaching", "missing data is not treated as bad"),
+        (
+            alarm.get("ActionsEnabled") is True
+            and len(actions) == 1
+            and actions[0].endswith(f":{ALERT_TOPIC}"),
+            f"its only action is not an email through {ALERT_TOPIC}, switched on",
+        ),
+        (_tagged(aws.alarm_tags(alarm["AlarmArn"])), "the alarm does not have the tag"),
+    )
+
+
 # The order of the setup guide, so that the first failure is the first thing to fix.
 CHECKS = (
     ("Budget alerts", check_budget),
@@ -380,6 +464,8 @@ CHECKS = (
     ("GitHub's role for releases", check_release_role),
     ("Deploy document", check_deploy_document),
     ("GitHub's role for deployments", check_deploy_role),
+    ("Backup bucket", check_backup_bucket),
+    ("Backup alarm", check_backup_alarm),
 )
 
 
@@ -570,6 +656,32 @@ def _keeps_newest_images(policy_text):
         and selection.get("countType") == "imageCountMoreThan"
         and selection.get("countNumber") == KEPT_IMAGES
         and found[0].get("action", {}).get("type") == "expire"
+    )
+
+
+def _deletes_old_backups(lifecycle_rules):
+    """Tells whether the only rule of a bucket deletes every file in time.
+
+    The rule's name is not compared, because it changes nothing.
+
+    Args:
+        lifecycle_rules: The bucket's lifecycle rules.
+
+    Returns:
+        True if there is one enabled rule, for all files, that only expires them
+        after KEPT_BACKUP_DAYS days.
+
+    Raises:
+        Nothing.
+    """
+    if len(lifecycle_rules) != 1:
+        return False
+    rule = lifecycle_rules[0]
+    return (
+        rule.get("Status") == "Enabled"
+        and rule.get("Filter", {}) in ({}, {"Prefix": ""})
+        and not rule.get("Prefix")
+        and rule.get("Expiration") == {"Days": KEPT_BACKUP_DAYS}
     )
 
 

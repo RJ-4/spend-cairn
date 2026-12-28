@@ -1,0 +1,11 @@
+# Starts the backup every night, at 2:00 in India.
+[Unit]
+Description=Nightly backup of SpendCairn's database
+
+[Timer]
+OnCalendar=*-*-* 20:30:00 UTC
+# Runs a missed backup after the server was off.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

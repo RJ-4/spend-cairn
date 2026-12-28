@@ -28,6 +28,23 @@
       "Effect": "Allow",
       "Action": "sns:Publish",
       "Resource": "arn:aws:sns:ap-south-1:*:spend-cairn-alerts"
+    },
+    {
+      "Sid": "AddBackupsWithoutReplacing",
+      "Effect": "Allow",
+      "Action": "s3:PutObject",
+      "Resource": "arn:aws:s3:::spend-cairn-backups-*-ap-south-1-an/*",
+      "Condition": {
+        "StringEquals": { "aws:ResourceAccount": "${aws:PrincipalAccount}" },
+        "Null": { "s3:if-none-match": "false" }
+      }
+    },
+    {
+      "Sid": "ReportOurBackups",
+      "Effect": "Allow",
+      "Action": "cloudwatch:PutMetricData",
+      "Resource": "*",
+      "Condition": { "StringEquals": { "cloudwatch:namespace": "SpendCairn" } }
     }
   ]
 }

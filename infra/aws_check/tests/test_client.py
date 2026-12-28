@@ -317,6 +317,91 @@ def test_identity_providers_audiences_are_read(stubbed):
     assert aws.oidc_audiences(arn) == ["sts.amazonaws.com"]
 
 
+def test_backup_bucket_settings_are_read(stubbed):
+    """Each setting is taken from the answer, and one never made reads as empty.
+
+    Args:
+        stubbed: The account and its Stubbers.
+
+    Returns:
+        None.
+
+    Raises:
+        AssertionError: The test fails.
+    """
+    aws, stubbers = stubbed
+    s3 = stubbers["s3"]
+    bucket = {"Bucket": samples.BUCKET}
+    encryption = {"Rules": [{"ApplyServerSideEncryptionByDefault": {"SSEAlgorithm": "AES256"}}]}
+    stubbers["sts"].add_response("get_caller_identity", {"Account": samples.ACCOUNT_ID})
+    s3.add_response(
+        "get_public_access_block",
+        {"PublicAccessBlockConfiguration": samples.public_access_block()},
+        bucket,
+    )
+    s3.add_response(
+        "get_bucket_encryption", {"ServerSideEncryptionConfiguration": encryption}, bucket
+    )
+    s3.add_response("get_bucket_versioning", {}, bucket)
+    s3.add_response("get_bucket_policy", {"Policy": "{}"}, bucket)
+    s3.add_response(
+        "get_bucket_lifecycle_configuration",
+        {"Rules": [samples.backup_lifecycle_rule()]},
+        bucket,
+    )
+    s3.add_response("get_bucket_tagging", {"TagSet": samples.TAGS}, bucket)
+    for operation, code in (
+        ("get_public_access_block", "NoSuchPublicAccessBlockConfiguration"),
+        ("get_bucket_policy", "NoSuchBucketPolicy"),
+        ("get_bucket_lifecycle_configuration", "NoSuchLifecycleConfiguration"),
+        ("get_bucket_tagging", "NoSuchTagSet"),
+        ("get_bucket_policy", "AccessDenied"),
+    ):
+        s3.add_client_error(operation, code, expected_params=bucket)
+
+    name = aws.backup_bucket()
+
+    assert name == samples.BUCKET
+    assert aws.public_access_block(name) == samples.public_access_block()
+    assert aws.bucket_encryption(name) == "AES256"
+    assert aws.bucket_versioning(name) is None
+    assert aws.bucket_policy(name) == "{}"
+    assert aws.bucket_lifecycle(name) == [samples.backup_lifecycle_rule()]
+    assert aws.bucket_tags(name) == samples.TAGS
+    assert aws.public_access_block(name) == {}
+    assert aws.bucket_policy(name) is None
+    assert aws.bucket_lifecycle(name) == []
+    assert aws.bucket_tags(name) == []
+    # Any other error must not look like "not set".
+    with pytest.raises(ClientError):
+        aws.bucket_policy(name)
+
+
+def test_alarm_is_read_by_name(stubbed):
+    """The one alarm is returned, and none reads as None.
+
+    Args:
+        stubbed: The account and its Stubbers.
+
+    Returns:
+        None.
+
+    Raises:
+        AssertionError: The test fails.
+    """
+    aws, stubbers = stubbed
+    cloudwatch = stubbers["cloudwatch"]
+    asked = {"AlarmNames": [rules.BACKUP_ALARM], "AlarmTypes": ["MetricAlarm"]}
+    cloudwatch.add_response("describe_alarms", {"MetricAlarms": [samples.alarm()]}, asked)
+    cloudwatch.add_response("describe_alarms", {"MetricAlarms": []}, asked)
+    arn = samples.alarm()["AlarmArn"]
+    cloudwatch.add_response("list_tags_for_resource", {"Tags": samples.TAGS}, {"ResourceARN": arn})
+
+    assert aws.alarm(rules.BACKUP_ALARM) == samples.alarm()
+    assert aws.alarm(rules.BACKUP_ALARM) is None
+    assert aws.alarm_tags(arn) == samples.TAGS
+
+
 def test_budget_alerts_say_only_whether_an_email_is_set(stubbed):
     """The email address is not passed on.
 
@@ -413,5 +498,5 @@ def test_main_uses_the_policy_files_and_reports_refused_calls():
     lines = []
 
     assert check.main(Refusing(), lines.append) == 1
-    assert lines[-1] == "11 checks, 11 failed"
+    assert lines[-1] == "13 checks, 13 failed"
     assert "        AWS could not answer: UnauthorizedOperation" in lines

@@ -12,6 +12,7 @@ from pathlib import Path
 TAGS = [{"Key": "project", "Value": "spend-cairn"}]
 ACCOUNT_ID = "111122223333"
 SERVER_ID = "i-0123456789abcdef0"
+BUCKET = f"spend-cairn-backups-{ACCOUNT_ID}-ap-south-1-an"
 
 
 def server():
@@ -334,6 +335,67 @@ def _infra_file(name):
     """
     path = Path(__file__).resolve().parents[2] / name
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def public_access_block():
+    """Makes a bucket's settings that block all public access.
+
+    Returns:
+        The four settings.
+
+    Raises:
+        Nothing.
+    """
+    return {
+        "BlockPublicAcls": True,
+        "IgnorePublicAcls": True,
+        "BlockPublicPolicy": True,
+        "RestrictPublicBuckets": True,
+    }
+
+
+def backup_lifecycle_rule():
+    """Makes the rule that deletes old backups, as the console writes it.
+
+    Returns:
+        One lifecycle rule of a bucket.
+
+    Raises:
+        Nothing.
+    """
+    return {
+        "ID": "delete-after-7-days",
+        "Filter": {},
+        "Status": "Enabled",
+        "Expiration": {"Days": 7},
+    }
+
+
+def alarm():
+    """Makes the alarm for a missing backup.
+
+    Returns:
+        A CloudWatch metric alarm.
+
+    Raises:
+        Nothing.
+    """
+    return {
+        "AlarmName": "spend-cairn-backup-missing",
+        "AlarmArn": f"arn:aws:cloudwatch:ap-south-1:{ACCOUNT_ID}:alarm:spend-cairn-backup-missing",
+        "Namespace": "SpendCairn",
+        "MetricName": "BackupsStored",
+        "Dimensions": [],
+        "Statistic": "Sum",
+        "ComparisonOperator": "LessThanThreshold",
+        "Threshold": 1.0,
+        "Period": 3600,
+        "EvaluationPeriods": 26,
+        "DatapointsToAlarm": 26,
+        "TreatMissingData": "breaching",
+        "ActionsEnabled": True,
+        "AlarmActions": [f"arn:aws:sns:ap-south-1:{ACCOUNT_ID}:spend-cairn-alerts"],
+    }
 
 
 def budget():
