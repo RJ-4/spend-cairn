@@ -121,7 +121,7 @@ A short overview is below. Larger diagrams are in [architecture/](architecture/)
 | Layer | Choice |
 |---|---|
 | Android app | Kotlin, Jetpack Compose, Credential Manager (Google login), Retrofit and OkHttp |
-| Backend | Java 25 (LTS), Spring Boot 4.2 (free support until 31 December 2027), Spring Security 7, Spring Data JPA (Hibernate 7.4) with SQL for reports ([decision 0011](decisions/0011-jpa-for-database-access.md)), Flyway |
+| Backend | Java 25 (LTS), Spring Boot 4.2 (free support until 31 December 2027), Spring Security 7, Spring Data JPA (Hibernate 7.4) with SQL for reports, Lombok for the getters of entities and MapStruct for copies of many fields ([decision 0011](decisions/0011-jpa-for-database-access.md)), Flyway |
 | AI service | Python 3.13, FastAPI, LangGraph, `langchain-anthropic` |
 | AI model | `claude-haiku-5-5` at low effort, set by configuration |
 | Database | PostgreSQL 19, the same major version on your PC, in the pipeline and on the server |
@@ -155,7 +155,7 @@ Backend modules: `auth`, `user`, `expense`, `reporting`, `ai` (redaction, limits
 
 | Repository | Layers |
 |---|---|
-| `spend-cairn-api` | Controller, service, repository, each a package inside its module, except in `common` |
+| `spend-cairn-api` | Controller, service, repository, each a package inside its module, except in `common`. The data they pass is in `entity` (database), `dto/request` and `dto/response` (API), `enums` and `model` (between layers). MapStruct mappers are in the module's `mapper` package. |
 | `spend-cairn-android` | Compose screen, ViewModel, repository, Retrofit API |
 | `spend-cairn-ai` | Route, service or LangGraph graph, client for Claude or the backend |
 
@@ -367,10 +367,102 @@ A rollback to an earlier backend also brings back its notice. Users who accepted
 - **Refusals:** 426 shows the update screen, `NOT_OPEN` the not-open screen, and no connection its own screen with **Retry**. Other errors, the rate limit included, show a message.
 - **Logout:** the app deletes its token first, then tells the server, and clears the Google account choice. So logout works without a connection.
 
+**Add an expense** (EXP-1, EXP-10, MON-1 to MON-5, MON-8)
+
+`POST /expenses` needs a session and the accepted privacy notice, like every new endpoint. The request is JSON:
+
+| Field | Rule | If not sent |
+|---|---|---|
+| `id` | A UUID made by the app | Refused |
+| `date` | `yyyy-MM-dd`, from 1900-01-01 to today in India (`Asia/Kolkata`, from a clock that tests can replace) | Refused |
+| `description` | Trimmed, then 1 to 200 characters | Refused |
+| `notes` | At most 1,000 characters. Blank notes are stored as none. | None |
+| `paymentMode` | `UPI`, `CASH`, `NETBANKING`, `CREDIT_CARD`, `DEBIT_CARD`, `PREPAID_CARD` or `WALLET_GIFT_CARD` | Refused |
+| `billAmount` | More than 0 and at most 100000000 | Refused |
+| `paidAmount` | From 0 to `billAmount` | `billAmount` |
+| `expectedBackAmount` | From 0 to `paidAmount` | 0 |
+| `repaymentStatus` | `PENDING`, `RECEIVED` or `NOT_COMING_BACK`. Refused when expected back is 0. | `PENDING` if expected back is more than 0, otherwise none |
+| `category` | `GROCERIES`, `DINING`, `BILLS_RECHARGES`, `FUEL_TRANSPORT`, `SHOPPING`, `ENTERTAINMENT`, `HEALTH`, `INSURANCE`, `TRAVEL`, `RENT_HOME`, `TAX_PAYMENTS` or `OTHER`. A sent one is stored with source `USER`. | `OTHER`, with source `DEFAULT` |
+
+- **Amounts** are JSON strings only: digits with at most 2 decimals, such as `"500"` or `"500.50"`. A JSON number, a sign, an exponent or a third decimal is refused.
+- **Characters** are counted as PostgreSQL counts them (code points). A NUL character or half of a surrogate pair is refused, because neither can be stored as sent. Notes are not trimmed.
+- **Fields:** a field sent as `null` counts as not sent, and an unknown field is ignored. `id` has the usual 36-character form.
+
+| Request | Answer |
+|---|---|
+| A new `id` | 201 with the expense |
+| The `id` of an expense of this user, with the same values | 200 with the stored expense. Nothing changes. |
+| The `id` of an expense of this user, with any other value | 409 `EXPENSE_ID_CONFLICT` |
+| The `id` of an expense of another user | 409 `EXPENSE_ID_CONFLICT`, with the same body. It shows none of that expense. |
+| A field that breaks a rule | 400 `INVALID_EXPENSE`, with `errors`: one short message for each refused field, named as in the request |
+| A body that cannot be read at all | 400 `INVALID_REQUEST` |
+
+The expense in a 201 or 200 has `id`, `date`, `description`, `notes` (or `null`), `paymentMode`, `billAmount`, `paidAmount`, `expectedBackAmount`, `repaymentStatus` (or `null`), `myExpenseAmount`, `pendingBackAmount`, `category` and `version`. Its amounts are strings with exactly 2 decimals. `myExpenseAmount` and `pendingBackAmount` are read from the database's generated columns, never calculated in Java (MON-5).
+
+- **Retry (EXP-10):** the values are compared after defaults and trimming, and amounts by value, so `"500"` equals `"500.00"`. A `category` that is not sent matches any stored category whose source is not `USER`. A sent one must equal the stored category, with source `USER`. The reasons are in [decision 0013](decisions/0013-retry-with-changed-values.md).
+- **At the same moment:** two identical requests create one expense, and both succeed: one gets 201 and the other 200.
+- **Safe answers:** messages and details never repeat the sent values. Nothing that a caller sends gives a 500.
+
+**View, edit and delete an expense** (EXP-6, EXP-7, EXP-8, MON-4, MON-7, CAT-1, SEC-1)
+
+All three need a session and the accepted privacy notice.
+
+| Request | Answer |
+|---|---|
+| `GET /expenses/{id}` | 200 with the expense, the same body as adding returns |
+| `PATCH /expenses/{id}` with `version` and the changed fields | 200 with the expense after the edit |
+| `DELETE /expenses/{id}`, no `version` needed | 204 with no body. The row is removed for good, so the app asks for confirmation first (EXP-8). |
+| Any of the three, with an `id` that does not exist, was deleted, belongs to another user or is not a UUID of the usual 36-character form | 404 `NOT_FOUND`, with the same fixed `detail` in each case |
+
+The body of a `PATCH` is JSON:
+
+- **`version`:** required. A JSON integer: the version that the edit started from.
+- **Changed fields only,** among `date`, `description`, `notes`, `paymentMode`, `billAmount`, `paidAmount`, `expectedBackAmount`, `repaymentStatus` and `category`. Their rules and formats are those of adding. As there, a field sent as `null` counts as not sent and an unknown field is ignored. The `id` cannot be changed. Blank notes, such as `""`, remove the notes.
+
+A `PATCH` is checked in this order, and the first failure is the answer. A body that cannot be read at all is 400 `INVALID_REQUEST`, as when adding.
+
+1. **The expense is looked up,** before anything in the body is checked. So an `id` with no expense of this user gives the 404 above, whatever fields the body holds.
+2. **A `version` that is missing or not a JSON integer:** 400 `INVALID_EXPENSE`, with `errors.version`.
+3. **A `version` that is not the stored one:** 409 `EXPENSE_CHANGED`, and nothing changes (EXP-7). The app then gets the latest with `GET`.
+4. **The rules,** on the expense as it would be after the edit: sent values over stored ones. A refusal is 400 `INVALID_EXPENSE`, with `errors` named as the request's fields. For example, a `billAmount` below the stored paid amount gives `errors.paidAmount`.
+
+- **Amounts:** changing `billAmount` does not change `paidAmount`. `myExpenseAmount` and `pendingBackAmount` come from the database's generated columns, as when adding.
+- **Repayment status (MON-4):** if expected back ends up 0, the status is removed, and a sent `repaymentStatus` is refused. If it ends up more than 0 and there is no status, the status becomes `PENDING`. Otherwise the stored status is kept, unless one is sent.
+- **Date (MON-7):** only a sent `date` changes it. A later change of the repayment status never does.
+- **Category (CAT-1):** a sent one is stored with source `USER`. Without one, the update writes neither `category` nor `category_source`, because from R3 the AI sets them without raising the version (section 7).
+- **Version:** each accepted edit raises it by exactly 1 and sets `updated_at`.
+- **At the same moment:** of two edits from the same version, exactly one succeeds and the other gets 409. An edit of an expense that was deleted meanwhile gets 404.
+- **Lost reply:** an edit that was saved but whose reply was lost is refused with 409 when sent again, because the version has moved on.
+- **Safe answers:** as for adding, also with an unusual `Accept` header.
+
+**The expense list** (LIST-2, LIST-3, LIST-4)
+
+`GET /expenses` needs a session and the accepted privacy notice. It takes these query parameters:
+
+| Parameter | Rule | If not sent |
+|---|---|---|
+| `period` | `TODAY`, `WEEK`, `CURRENT_MONTH`, `CURRENT_YEAR`, `LAST_YEAR`, `LAST_12_MONTHS`, `CURRENT_FINANCIAL_YEAR`, `LAST_FINANCIAL_YEAR` or `CUSTOM`, as in spec section 3.3 | `CURRENT_MONTH` |
+| `from`, `to` | `yyyy-MM-dd`, both included, `from` not after `to`. Both are required with `CUSTOM` and refused otherwise. | |
+| `category` | A category code. It can be repeated, and then any of them matches. | All categories |
+| `cursor` | The `nextCursor` of the previous answer | The first page |
+
+The answer is 200:
+
+- `from`, `to`: the dates of the period.
+- `totals`: `myExpenseAmount`, `totalPaidAmount` and `pendingBackAmount` of **all** matching expenses, on every page. They are `"0.00"` when nothing matches.
+- `expenses`: up to 30, each with the same fields as when adding.
+- `nextCursor`: text for the next page, or `null` when there is no more.
+
+- **Order:** the newest expense date first. On one date, the most recently added first.
+- **Pages** continue after the last expense of the page before, not after a count. So adding or deleting an expense while the user scrolls repeats or skips no other one. An expense whose date is edited meanwhile can be seen twice or missed until the list is loaded again.
+- **Later pages:** the period is worked out again for each request, so it moves on at midnight in India. The app therefore asks for later pages with `period=CUSTOM` and the `from` and `to` of the first answer.
+- **Refusals:** a wrong value, a wrong combination, a parameter other than `category` sent twice, or an address that cannot be read gives 400 `INVALID_REQUEST`, with a fixed text. Unknown parameters are ignored.
+- **One moment:** the totals and the page are read in two transactions, so a change made between them can show in only one of the two, for that answer.
+
+The reasons for the pages and for the modules are in [decision 0014](decisions/0014-the-expense-list.md).
+
 **Behaviour to note**
-- **Adding:** the app creates the expense ID. Sending the same one again returns the saved expense, so a double tap or retry is harmless.
-- **Editing:** `PATCH` sends only changed fields and the `version` it started from. An old version gives 409 (EXP-7). A category counts as chosen by the user only if it was sent.
-- **Not found:** another user's expense returns 404, the same as one that does not exist.
+- **Adding:** the app creates the expense ID, so a double tap or a retry creates one expense. A retry with other values is refused, so that a correction is not lost without a word.
 - **App version:** an app below the server's minimum is told to update and can do nothing else (APP-2).
 - **Compatibility:** fields can be added, but not renamed or removed while an older app version is allowed. The app ignores fields it does not know.
 
@@ -438,7 +530,8 @@ Steps 1 to 5 and 7 are built. They apply to every path under `/api/`, and not to
 ## 6. Expenses and reporting
 
 - `PeriodResolver` turns a period name into two dates, following spec section 3.3. It uses a clock set to India time that tests can replace.
-- `ReportingService` is the only code that adds up expenses. It takes a user, date range, filters and a view (`MY_EXPENSE` or `TOTAL_PAID`).
+- `ReportingService` is the only code that adds up expenses. It takes a user, a date range and categories, and gives the three totals of the list. The view (`MY_EXPENSE` or `TOTAL_PAID`) is added with the home screen (step 4.1).
+- Both are in the `reporting` module, with its SQL. The `expense` module lists the expenses and asks `reporting` for the period and the totals. `reporting` uses nothing of `expense`, and takes categories as their codes.
 - Results are not cached, so changes show immediately (EXP-9). The index should make this fast enough, and the PERF-1 test confirms it.
 - **Comparison:** for the current month, both sides use days 1 to N, where N is today's day number, limited to the length of the other month. The API returns the actual dates for the label.
 - **Trend:** missing days and months are filled with zero by the server.
@@ -571,8 +664,16 @@ Text in expenses could try to give the AI instructions. The protection does not 
 
 **Structure:** each screen has a Compose UI and a ViewModel that holds its state. ViewModels get data from repositories, which call the API. There is no local database.
 
-- Every save, edit or delete makes the home, list and analysis data reload.
+- Every save, edit or delete makes the home, list and analysis data reload. So does one whose outcome is unknown, such as after a lost answer. A started save, edit or delete is finished even if its screen closes.
+- The list also loads again when the app comes back on another day in India. A newer request cancels the older one, so a late answer never replaces a newer one. An expense that a later page sends again is shown once. After a change, the list starts again from the first page.
+- The list and the expense form are switched by a plain state, without a navigation library.
+- What the signed-in screens hold is dropped when the user is no longer in. Typed text that must survive the end of the process is in saved state that the session holds, which logout empties. The repository reports an ended session, a new privacy notice and a too old app, so those screens do nothing about them.
+- The expense form makes one ID and keeps it with what was typed (EXP-10). If the server says the ID is stored with other values, the app saves the typed values as an edit ([decision 0013](decisions/0013-retry-with-changed-values.md)). The form cannot be closed while it saves. "My expense" in the form is a preview worked out on the phone, and the server's values are what is stored.
+- A tap on a list row opens the same form. On a stored expense the amount paid does not follow the bill. A save sends the version and only the changed fields, and the category only when the user changed it. Deleting an expense that is already gone is no error.
+- An edit whose answer was lost may be stored. On `EXPENSE_CHANGED` the app reads the expense. If it already has every value that the form would save, nothing is left to do and the form closes. If exactly one edit happened since the version of the form, and it holds the values of an earlier try, the later changes are saved on top of it. Otherwise the expense was changed elsewhere: the app says that the changes are not saved and shows the latest version (EXP-7).
+- The phone keeps the last used payment mode until the session ends ([decision 0015](decisions/0015-the-last-payment-mode.md)).
 - Amounts are converted between text and `BigDecimal`, never through floating-point numbers. The app repeats the server's checks for quick feedback, but the server decides.
+- A typed or pasted amount may have spaces around it, a rupee sign in front, commas among the rupees and at most 2 decimals, up to ₹10,00,00,000. Anything else is refused with a reason, also a space after the sign. Commas are not checked for their place, so `12,50` is read as 1,250. Whether 0 is allowed is the form's rule. Patterns name digits as `[0-9]`, because Android's `\d` also matches digits of other scripts.
 - The real version allows only HTTPS. The test version may also use plain HTTP, but only to your PC. The server address is fixed when the APK is built, so changing it needs a new APK. The address is reserved in AWS, so it survives a server rebuild. It is given to the build as a Gradle property that is kept on the PC, so it is not in Git.
 - Until the app has its own signing key (plan step 5.6), the real version is signed with the PC's debug key, and only the owner's phone gets it.
 - From Android 17, reaching your PC over the local network needs the "nearby devices" permission. Only the test version declares and asks for it.
