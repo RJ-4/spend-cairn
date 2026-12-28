@@ -32,6 +32,7 @@ The pictures are made from the mockup. After changing the mockup, take them agai
 - **Loading** is a spinner.
 - **Edit expense:** deleting, a failed delete with "Retry", an expense deleted elsewhere, loading and a load that failed have no picture. The amounts under the bill go under each other when they do not fit side by side, and a long category name goes below its label.
 - **Add expense:** the category is chosen in a bottom sheet of the 12 categories with their icons. Prepaid card, which the mockup does not draw, is a third row of the payment modes.
+- **Payment modes:** the app says "Net banking", as the specification does. The mockup and its pictures still say "Bank transfer".
 
 ## Screens
 
