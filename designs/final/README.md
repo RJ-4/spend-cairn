@@ -27,6 +27,9 @@ The pictures are made from the mockup. After changing the mockup, take them agai
 - **Shapes:** controls have 8 dp corners. Only stones, avatars, category icons and the add button are pebble-shaped.
 - **Amounts:** Indian grouping, paise hidden when zero. In the largest amounts, paise are smaller.
 - **Stones:** on Home there is one stone per category, largest at the bottom. Width follows the square root of the amount, so small categories stay visible. `TONE` in `screens.js` gives each category its stone colour. Insurance is not in it: the app gives it the second tone (`s2`), with a shield icon.
+- **Expense list:** until Home, Analysis and Chat exist, it is the first screen, without bottom tabs, and "Log out" is in a menu behind the avatar. Days have no total, although the mockup shows one, because the server sends none. An empty result shows a short message with "Clear filters".
+- **Filters:** custom dates use the Material date range picker. The app works out no dates of a period, so the screen shows dates only for a custom range.
+- **Loading** is a spinner.
 - **Add expense:** the category is chosen in a bottom sheet of the 12 categories with their icons. Prepaid card, which the mockup does not draw, is a third row of the payment modes.
 
 ## Screens
@@ -67,8 +70,7 @@ The pictures are made from the mockup. After changing the mockup, take them agai
 
 Decide these when building the screen they belong to:
 
-- Loading
-- Choosing the period on Home, and picking custom dates
-- An expense list with no results, and "No earlier data" in the comparison
+- Choosing the period on Home
+- "No earlier data" in the comparison
 - The full privacy notice
 - Changing the display name
