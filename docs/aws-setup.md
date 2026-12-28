@@ -77,7 +77,7 @@ The role is what the server may do in AWS. It gets no stored keys.
 3. Name: `spend-cairn-server`. Add the tag. Create it.
 4. Open the role, **Add permissions → Create inline policy → JSON**, paste the contents of [`infra/server-role-policy.json`](../infra/server-role-policy.json), and name it `spend-cairn-server`.
 
-The policy lets the server download our images, read our secrets and send alerts to our topic. The `*` in its addresses stands for the account number, so that it does not appear in the repository.
+The policy lets the server download our images, read our secrets, send alerts to our topic, add backups to our bucket and report them (section 16). The `*` in its addresses stands for the account number, so that it does not appear in the repository.
 
 **When the policy file changes:** open the role, open the inline policy `spend-cairn-server`, choose **Edit** and **JSON**, replace everything with the file's new contents, and save.
 
@@ -282,7 +282,7 @@ sudo git -C /opt/spend-cairn checkout --detach origin/main
 sudo bash /opt/spend-cairn/infra/start.sh
 ```
 
-It worked if the last line is `spend-cairn-start: everything is running`, after four lines with `PASS`. At every start, it also creates the backend's database account `sc_app`, or sets its password again, and says `database account of the backend: ready`. It also installs the daily certificate check (section 12). It prints no account number, address, password or login setting, so you can copy all of it into a report. The containers start again by themselves after a restart of the server.
+It worked if the last line is `spend-cairn-start: everything is running`, after four lines with `PASS`. At every start, it also creates the backend's database account `sc_app`, or sets its password again, and says `database account of the backend: ready`. It also installs the daily certificate check (section 12) and the nightly backup (section 16). It prints no account number, address, password or login setting, so you can copy all of it into a report. The containers start again by themselves after a restart of the server.
 
 The database is created on the first start only, by [`infra/db-init.sh`](../infra/db-init.sh). If that fails, the backend cannot sign in, and a new start does not try again. The top of the file says how to recover.
 
@@ -381,9 +381,89 @@ python3 spend-cairn/infra/aws_check/check.py
 
 CloudShell keeps the folder. The next time, run `git -C spend-cairn pull` instead of the first command.
 
-Each part shows `PASS`, or `FAIL` with what was expected. The last line must be `11 checks, 0 failed`. The output has no account number, address or email, so you can copy all of it into a report.
+Each part shows `PASS`, or `FAIL` with what was expected. The last line must be `13 checks, 0 failed`. The two backup checks fail until section 16 is done. The output has no account number, address or email, so you can copy all of it into a report.
 
 Run it after every change in the console. It checks only what [`rules.py`](../infra/aws_check/rules.py) lists. It cannot see the start script, the region of other resources, or whether you confirmed the alert email.
+
+## 16. Backups
+
+Every night at 2:00 in India, [`infra/backup.sh`](../infra/backup.sh) dumps the database and stores the dump in S3. The server can only add files: it cannot read, replace or delete them. A CloudWatch alarm sends an email when no backup was reported for 26 hours ([decision 0016](decisions/0016-backups.md)). Restoring comes with plan step 5.2.
+
+### The bucket
+
+**S3 → Create bucket**
+
+| Setting | Value | Reason |
+|---|---|---|
+| Bucket type | General purpose | |
+| Bucket namespace | **Account regional namespace** | Only your account can ever have a bucket of this name |
+| Bucket name prefix | `spend-cairn-backups` | AWS adds the account number and region. The script and the check build the same name. |
+| Object ownership | ACLs disabled | Access is decided by policies only |
+| Block Public Access | **Block all public access** | A backup holds everyone's expenses |
+| Bucket versioning | **Disable** | Old versions would stay longer than the 7 days of the privacy notice |
+| Default encryption | **SSE-S3** | Free, and there is no key that can be lost |
+| Tags | The `project` tag | |
+
+The full name holds the account number, so do not copy it into Git, an issue or a chat.
+
+### Delete backups after 7 days
+
+Open the bucket, **Management → Create lifecycle rule**:
+
+| Setting | Value |
+|---|---|
+| Name | `delete-after-7-days` |
+| Scope | **Apply to all objects in the bucket**, and confirm the warning |
+| Action | **Expire current versions of objects** |
+| Days after object creation | `7` |
+
+AWS deletes in the background, so a file can stay a day longer.
+
+### Let the server add backups
+
+Update the inline policy of the role `spend-cairn-server` with [`infra/server-role-policy.json`](../infra/server-role-policy.json), as section 3 describes. Two parts are new:
+
+- `s3:PutObject`, only in your own account, and only with the condition `if-none-match`, which S3 refuses when a file of that name exists.
+- `cloudwatch:PutMetricData`, only for the namespace `SpendCairn`.
+
+### The first backup
+
+Deploy a version that has the script (section 13), or run `start.sh` (section 11). Then, in the server's **Session Manager window**:
+
+```
+sudo systemctl start spend-cairn-backup.service
+sudo journalctl -u spend-cairn-backup -n 10 --no-pager
+```
+
+It worked if the last line of the script is `PASS, backup reported`, and the bucket shows a file under `database/`. The output can be copied into a report. To see when the next one runs: `systemctl list-timers spend-cairn-backup.timer`.
+
+### The alarm
+
+Do this after the first backup, because the console only offers a metric that exists. It can take some minutes to appear.
+
+**CloudWatch → Alarms → All alarms → Create alarm → Select metric → `SpendCairn` → Metrics with no dimensions → `BackupsStored`**
+
+| Setting | Value | Reason |
+|---|---|---|
+| Statistic | **Sum** | The number of backups |
+| Period | **1 hour** | |
+| Condition | Static, **Lower**, than `1` | No backup in that hour |
+| Datapoints to alarm | `26` out of `26` | A day, and 2 hours to spare |
+| Missing data treatment | **Treat missing data as bad** | A server that is down reports nothing |
+| Action | **In alarm**, existing topic `spend-cairn-alerts` | The email of section 10 |
+| Name | `spend-cairn-backup-missing` | The check script looks for it |
+
+Then add the tag to the alarm. It stays in **OK** while backups arrive.
+
+**Test it** by switching the backup off:
+
+```
+sudo systemctl disable --now spend-cairn-backup.timer
+```
+
+The email comes more than a day after the last backup. AWS can wait some hours longer before it decides. Switch the backup on again with `sudo systemctl enable --now spend-cairn-backup.timer`. A deployment also switches it on.
+
+**When an alert arrives:** read the script's output with the `journalctl` command above, then start the backup by hand.
 
 ## Deleting everything
 
@@ -400,6 +480,8 @@ First download a final backup, once there is data. Then, in Mumbai, in this orde
 - [ ] **GitHub secrets:** delete `AWS_ROLE_ARN` in `spend-cairn-api` and `spend-cairn-ai`, and `AWS_DEPLOY_ROLE_ARN` in `spend-cairn`.
 - [ ] **Parameter Store:** delete everything under `/spend-cairn/`.
 - [ ] **SNS:** delete the topic `spend-cairn-alerts` and its subscription.
+- [ ] **CloudWatch:** delete the alarm `spend-cairn-backup-missing`.
+- [ ] **S3:** empty the backup bucket, then delete it.
 - [ ] **Tag Editor** (in Resource Groups): a search in all regions for `project` = `spend-cairn` finds nothing.
 - [ ] **Next month's bill** shows no new cost. Then delete the budget.
 

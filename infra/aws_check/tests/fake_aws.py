@@ -47,6 +47,14 @@ class FakeAws:
         self.audiences = ["sts.amazonaws.com"]
         self.budget_data = samples.budget()
         self.alerts = [(samples.notification(p), True) for p in (50, 80, 100)]
+        self.blocked = samples.public_access_block()
+        self.encryption = "AES256"
+        self.versioning = None
+        self.backup_policy = None
+        self.backup_lifecycle = [samples.backup_lifecycle_rule()]
+        self.backup_tags = list(samples.TAGS)
+        self.alarm_data = samples.alarm()
+        self.alarm_tag_list = list(samples.TAGS)
 
     def servers(self):
         """Lists the servers.
@@ -335,6 +343,129 @@ class FakeAws:
             Nothing.
         """
         return self.document_tag_list
+
+    def backup_bucket(self):
+        """Names the backup bucket.
+
+        Returns:
+            The name.
+
+        Raises:
+            Nothing.
+        """
+        return samples.BUCKET
+
+    def public_access_block(self, bucket):
+        """Reads what is blocked.
+
+        Args:
+            bucket: Not used.
+
+        Returns:
+            The settings.
+
+        Raises:
+            Nothing.
+        """
+        return self.blocked
+
+    def bucket_encryption(self, bucket):
+        """Reads the default encryption.
+
+        Args:
+            bucket: Not used.
+
+        Returns:
+            The algorithm.
+
+        Raises:
+            Nothing.
+        """
+        return self.encryption
+
+    def bucket_versioning(self, bucket):
+        """Reads the versioning.
+
+        Args:
+            bucket: Not used.
+
+        Returns:
+            The status, or None.
+
+        Raises:
+            Nothing.
+        """
+        return self.versioning
+
+    def bucket_policy(self, bucket):
+        """Reads the bucket's policy.
+
+        Args:
+            bucket: Not used.
+
+        Returns:
+            The policy text, or None.
+
+        Raises:
+            Nothing.
+        """
+        return self.backup_policy
+
+    def bucket_lifecycle(self, bucket):
+        """Reads the lifecycle rules.
+
+        Args:
+            bucket: Not used.
+
+        Returns:
+            The rules.
+
+        Raises:
+            Nothing.
+        """
+        return self.backup_lifecycle
+
+    def bucket_tags(self, bucket):
+        """Reads the bucket's tags.
+
+        Args:
+            bucket: Not used.
+
+        Returns:
+            The tags.
+
+        Raises:
+            Nothing.
+        """
+        return self.backup_tags
+
+    def alarm(self, name):
+        """Reads the alarm.
+
+        Args:
+            name: Not used.
+
+        Returns:
+            The alarm, or None.
+
+        Raises:
+            Nothing.
+        """
+        return self.alarm_data
+
+    def alarm_tags(self, arn):
+        """Reads the alarm's tags.
+
+        Args:
+            arn: Not used.
+
+        Returns:
+            The tags.
+
+        Raises:
+            Nothing.
+        """
+        return self.alarm_tag_list
 
     def budget(self, name):
         """Reads the budget.

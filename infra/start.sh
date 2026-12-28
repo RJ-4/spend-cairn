@@ -223,23 +223,40 @@ check() {
   return 1
 }
 
-# Installs the daily certificate check, or updates it: the timer and what it runs.
-# Parameters: none.
+# Installs one of our timers and what it runs, or updates it.
+# Parameters: the name of the timer and of its service, without the ending.
 # Returns: 0. Fails: when the files cannot be copied or the timer not started.
-install_certificate_check() {
+install_timer() {
   local folder
   folder=$(dirname "$COMPOSE_FILE")
-  install -m 0644 "$folder/spend-cairn-certificate.service" \
-    "$folder/spend-cairn-certificate.timer" /etc/systemd/system/
+  install -m 0644 "$folder/$1.service" "$folder/$1.timer" /etc/systemd/system/
   systemctl daemon-reload
-  systemctl enable --quiet spend-cairn-certificate.timer
-  systemctl restart spend-cairn-certificate.timer
+  systemctl enable --quiet "$1.timer"
+  systemctl restart "$1.timer"
+}
+
+# Installs the daily certificate check, or updates it.
+# Parameters: none.
+# Returns: 0. Fails: when the timer cannot be installed.
+install_certificate_check() {
+  install_timer spend-cairn-certificate
   say "daily certificate check: installed"
 }
 
+# Installs the nightly backup, or updates it. The script is copied out of the
+# repository, so that a rollback to a commit without it keeps the backups.
+# Parameters: none.
+# Returns: 0. Fails: when the script or the timer cannot be installed.
+install_backup() {
+  install -D -m 0755 "$(dirname "$COMPOSE_FILE")/backup.sh" \
+    /usr/local/lib/spend-cairn/backup.sh
+  install_timer spend-cairn-backup
+  say "nightly backup: installed"
+}
+
 # Downloads the images, starts the database, creates the backend's account,
-# starts or updates the containers, installs the certificate check and checks
-# the containers.
+# starts or updates the containers, installs the certificate check and the
+# backup, and checks the containers.
 # Parameters: none.
 # Returns: 0 when every check passes. Fails: with 3 when the images or a setting
 # of the Google login cannot be had, before anything is changed, with the failing
@@ -281,6 +298,7 @@ main() {
   # file changed.
   compose up --detach --no-deps --force-recreate caddy 2>&1 | hide
   install_certificate_check
+  install_backup
 
   local failed=0
   check "backend" ai_sees_healthy http://api:8080/actuator/health || failed=1

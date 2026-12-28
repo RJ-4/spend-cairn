@@ -7,6 +7,8 @@ from botocore.exceptions import ClientError
 REGION = "ap-south-1"
 TAG_KEY = "project"
 TAG_VALUE = "spend-cairn"
+# The start of the backup bucket's name, as infra/backup.sh has it.
+BACKUP_PREFIX = "spend-cairn-backups"
 
 
 class AwsAccount:
@@ -29,6 +31,8 @@ class AwsAccount:
         self._ecr = session.client("ecr", region_name=REGION)
         self._ssm = session.client("ssm", region_name=REGION)
         self._sts = session.client("sts", region_name=REGION)
+        self._s3 = session.client("s3", region_name=REGION)
+        self._cloudwatch = session.client("cloudwatch", region_name=REGION)
         # IAM and Budgets are global services.
         self._iam = session.client("iam", region_name="us-east-1")
         self._budgets = session.client("budgets", region_name="us-east-1")
@@ -386,8 +390,171 @@ class AwsAccount:
             alerts.append((notification, has_email))
         return alerts
 
+    def backup_bucket(self):
+        """Makes the name of the backup bucket, which holds the account number.
+
+        Returns:
+            The name. It is never printed.
+
+        Raises:
+            ClientError, BotoCoreError: See the class.
+        """
+        return f"{BACKUP_PREFIX}-{self._account_id()}-{REGION}-an"
+
+    def public_access_block(self, bucket):
+        """Reads which kinds of public access a bucket blocks.
+
+        Args:
+            bucket: The bucket's name.
+
+        Returns:
+            A dict of the four settings, or an empty dict if none is set.
+
+        Raises:
+            ClientError, BotoCoreError: See the class. A missing bucket is a
+                ClientError.
+        """
+        response = self._unless_missing(
+            "NoSuchPublicAccessBlockConfiguration",
+            self._s3.get_public_access_block,
+            Bucket=bucket,
+        )
+        return response["PublicAccessBlockConfiguration"] if response else {}
+
+    def bucket_encryption(self, bucket):
+        """Reads how a bucket encrypts a new file by itself.
+
+        Args:
+            bucket: The bucket's name.
+
+        Returns:
+            The algorithm, such as "AES256".
+
+        Raises:
+            ClientError, BotoCoreError: See the class.
+        """
+        response = self._s3.get_bucket_encryption(Bucket=bucket)
+        rule = response["ServerSideEncryptionConfiguration"]["Rules"][0]
+        return rule["ApplyServerSideEncryptionByDefault"]["SSEAlgorithm"]
+
+    def bucket_versioning(self, bucket):
+        """Reads whether a bucket keeps old versions of files.
+
+        Args:
+            bucket: The bucket's name.
+
+        Returns:
+            "Enabled" or "Suspended", or None if it was never turned on.
+
+        Raises:
+            ClientError, BotoCoreError: See the class.
+        """
+        return self._s3.get_bucket_versioning(Bucket=bucket).get("Status")
+
+    def bucket_policy(self, bucket):
+        """Reads the policy of a bucket.
+
+        Args:
+            bucket: The bucket's name.
+
+        Returns:
+            The policy as text, or None if the bucket has none.
+
+        Raises:
+            ClientError, BotoCoreError: See the class.
+        """
+        response = self._unless_missing(
+            "NoSuchBucketPolicy", self._s3.get_bucket_policy, Bucket=bucket
+        )
+        return response["Policy"] if response else None
+
+    def bucket_lifecycle(self, bucket):
+        """Reads the rules that delete a bucket's old files.
+
+        Args:
+            bucket: The bucket's name.
+
+        Returns:
+            A list of rules, empty if the bucket has none.
+
+        Raises:
+            ClientError, BotoCoreError: See the class.
+        """
+        response = self._unless_missing(
+            "NoSuchLifecycleConfiguration",
+            self._s3.get_bucket_lifecycle_configuration,
+            Bucket=bucket,
+        )
+        return response["Rules"] if response else []
+
+    def bucket_tags(self, bucket):
+        """Reads a bucket's tags.
+
+        Args:
+            bucket: The bucket's name.
+
+        Returns:
+            A list of tags, empty if the bucket has none.
+
+        Raises:
+            ClientError, BotoCoreError: See the class.
+        """
+        response = self._unless_missing("NoSuchTagSet", self._s3.get_bucket_tagging, Bucket=bucket)
+        return response["TagSet"] if response else []
+
+    def alarm(self, name):
+        """Reads a CloudWatch alarm on one metric.
+
+        Args:
+            name: The alarm's name.
+
+        Returns:
+            The alarm as CloudWatch describes it, or None if there is none.
+
+        Raises:
+            ClientError, BotoCoreError: See the class.
+        """
+        response = self._cloudwatch.describe_alarms(AlarmNames=[name], AlarmTypes=["MetricAlarm"])
+        found = response["MetricAlarms"]
+        return found[0] if found else None
+
+    def alarm_tags(self, arn):
+        """Reads a CloudWatch alarm's tags.
+
+        Args:
+            arn: The alarm's ARN.
+
+        Returns:
+            A list of tags.
+
+        Raises:
+            ClientError, BotoCoreError: See the class.
+        """
+        return self._cloudwatch.list_tags_for_resource(ResourceARN=arn)["Tags"]
+
+    def _unless_missing(self, code, call, **arguments):
+        """Makes a call whose answer may be that the setting was never made.
+
+        Args:
+            code: The error code that means so.
+            call: The boto3 method.
+            arguments: What to pass to it.
+
+        Returns:
+            The answer, or None when AWS answers with that code.
+
+        Raises:
+            ClientError, BotoCoreError: See the class. Any other code is raised.
+        """
+        try:
+            return call(**arguments)
+        except ClientError as error:
+            if error.response["Error"]["Code"] == code:
+                return None
+            raise
+
     def _account_id(self):
-        """Reads the account number, which the budget calls need.
+        """Reads the account number, which the budget and bucket calls need.
 
         Returns:
             The account number. It is never printed.

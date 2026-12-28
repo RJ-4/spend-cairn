@@ -235,6 +235,24 @@ SUBJECT = "token.actions.githubusercontent.com:sub"
         (rules.check_budget, ("alerts", 0), (samples.notification(60), True), "50%"),
         (rules.check_budget, ("alerts", 1), (samples.notification(80), False), "80%"),
         (rules.check_budget, ("alerts", 2, 0), None, "100%"),
+        (rules.check_backup_bucket, ("blocked",), {}, "public access"),
+        (rules.check_backup_bucket, ("blocked", "BlockPublicPolicy"), False, "public access"),
+        (rules.check_backup_bucket, ("encryption",), "aws:kms", "SSE-S3"),
+        (rules.check_backup_bucket, ("versioning",), "Suspended", "versioning"),
+        (rules.check_backup_bucket, ("backup_policy",), "{}", "bucket policy"),
+        (rules.check_backup_bucket, ("backup_lifecycle",), [], "7 days"),
+        (rules.check_backup_bucket, ("backup_lifecycle", 0, "Status"), "Disabled", "7 days"),
+        (rules.check_backup_bucket, ("backup_lifecycle", 0, "Expiration"), {"Days": 30}, "7 days"),
+        (rules.check_backup_bucket, ("backup_lifecycle", 0, "Filter"), {"Prefix": "a/"}, "7 days"),
+        (rules.check_backup_bucket, ("backup_tags",), [], "tag"),
+        (rules.check_backup_alarm, ("alarm_data", "MetricName"), "Other", "BackupsStored"),
+        (rules.check_backup_alarm, ("alarm_data", "Threshold"), 0.0, "lower than 1"),
+        (rules.check_backup_alarm, ("alarm_data", "EvaluationPeriods"), 48, "26 out of 26"),
+        (rules.check_backup_alarm, ("alarm_data", "DatapointsToAlarm"), 1, "26 out of 26"),
+        (rules.check_backup_alarm, ("alarm_data", "TreatMissingData"), "missing", "missing data"),
+        (rules.check_backup_alarm, ("alarm_data", "ActionsEnabled"), False, "only action"),
+        (rules.check_backup_alarm, ("alarm_data", "AlarmActions"), [], "only action"),
+        (rules.check_backup_alarm, ("alarm_tag_list",), [], "tag"),
     ],
 )
 def test_sec4_sec5_one_wrong_setting_is_reported(check, path, value, expected):
@@ -416,3 +434,38 @@ def test_sec5_the_deploy_document_accepts_only_a_commit_id():
     assert list(parameters) == ["commit"]
     assert parameters["commit"]["allowedPattern"] == "^[0-9a-f]{40}$"
 
+
+
+def test_sec3_a_missing_alarm_is_reported():
+    """Without the alarm the check says so instead of crashing.
+
+    Returns:
+        None.
+
+    Raises:
+        AssertionError: The test fails.
+    """
+    aws = FakeAws()
+    aws.alarm_data = None
+
+    with pytest.raises(rules.Missing, match="spend-cairn-backup-missing"):
+        problems(rules.check_backup_alarm, aws)
+
+
+def test_sec3_the_server_may_only_add_backups_to_its_own_accounts_bucket():
+    """No statement lets the server read, replace or delete a backup.
+
+    Returns:
+        None.
+
+    Raises:
+        AssertionError: The test fails.
+    """
+    statements = samples.policy()["Statement"]
+    s3 = [statement for statement in statements if "s3:" in str(statement["Action"])]
+
+    assert [statement["Action"] for statement in s3] == ["s3:PutObject"]
+    assert s3[0]["Condition"] == {
+        "StringEquals": {"aws:ResourceAccount": "${aws:PrincipalAccount}"},
+        "Null": {"s3:if-none-match": "false"},
+    }
