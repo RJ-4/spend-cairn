@@ -27,7 +27,7 @@ The pictures are made from the mockup. After changing the mockup, take them agai
 - **Shapes:** controls have 8 dp corners. Only stones, avatars, category icons and the add button are pebble-shaped.
 - **Amounts:** Indian grouping, paise hidden when zero. In the largest amounts, paise are smaller.
 - **Stones:** on Home there is one stone per category, largest at the bottom. Width follows the square root of the amount, so small categories stay visible. `TONE` in `screens.js` gives each category its stone colour. Insurance is not in it: the app gives it the second tone (`s2`), with a shield icon.
-- **Expense list:** until Home, Analysis and Chat exist, it is the first screen, without bottom tabs, and "Log out" is in a menu behind the avatar. Days have no total, although the mockup shows one, because the server sends none. An empty result shows a short message with "Clear filters".
+- **Expense list:** until Home, Analysis and Chat exist, it is the first screen, without bottom tabs, and "Log out" is in a menu behind the avatar. Days have no total, although the mockup shows one, because the server sends none. An empty result shows a short message, with "Clear filters" unless the list already shows the current month and all categories.
 - **Filters:** custom dates use the Material date range picker. The app works out no dates of a period, so the screen shows dates only for a custom range.
 - **Loading** is a spinner.
 - **Edit expense:** deleting, a failed delete with "Retry", an expense deleted elsewhere, loading and a load that failed have no picture. The amounts under the bill go under each other when they do not fit side by side, and a long category name goes below its label.
@@ -44,7 +44,7 @@ The pictures are made from the mockup. After changing the mockup, take them agai
 | `filter` | Period and category filter | |
 | `add` | Add expense | Paid less, shared, category and notes are collapsed |
 | `plain` | Edit expense, not shared | Most expenses look like this |
-| `edit` | Edit expense, with a shared cost | The strip under the amount appears only when an expense is shared or discounted |
+| `edit` | Edit expense, with a shared cost | The strip under the amount appears when an expense is shared or discounted, when it has notes, or when the user opens it |
 | `less` | Edit expense, paid less than the bill | Nothing is expected back, so there is no repayment choice |
 | `err` | Invalid amount | The message sits under the amount it is about |
 | `off` | No connection while saving | What was typed stays, and Save becomes Retry |
