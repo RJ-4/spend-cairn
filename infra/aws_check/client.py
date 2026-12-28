@@ -33,6 +33,7 @@ class AwsAccount:
         self._sts = session.client("sts", region_name=REGION)
         self._s3 = session.client("s3", region_name=REGION)
         self._cloudwatch = session.client("cloudwatch", region_name=REGION)
+        self._logs = session.client("logs", region_name=REGION)
         # IAM and Budgets are global services.
         self._iam = session.client("iam", region_name="us-east-1")
         self._budgets = session.client("budgets", region_name="us-east-1")
@@ -531,6 +532,55 @@ class AwsAccount:
             ClientError, BotoCoreError: See the class.
         """
         return self._cloudwatch.list_tags_for_resource(ResourceARN=arn)["Tags"]
+
+    def log_group(self, name):
+        """Reads a CloudWatch log group.
+
+        Args:
+            name: The group's full name.
+
+        Returns:
+            The group as CloudWatch Logs describes it, or None if there is none.
+
+        Raises:
+            ClientError, BotoCoreError: See the class.
+        """
+        pages = self._logs.get_paginator("describe_log_groups").paginate(logGroupNamePrefix=name)
+        found = [group for page in pages for group in page["logGroups"]]
+        return next((group for group in found if group["logGroupName"] == name), None)
+
+    def log_group_tags(self, arn):
+        """Reads a log group's tags.
+
+        Args:
+            arn: The group's ARN, with or without ":*" at its end.
+
+        Returns:
+            A dict of the tags' keys and values.
+
+        Raises:
+            ClientError, BotoCoreError: See the class.
+        """
+        response = self._logs.list_tags_for_resource(resourceArn=arn.removesuffix(":*"))
+        return response.get("tags", {})
+
+    def metric_filters(self, group_name):
+        """Lists the filters that count lines of a log group.
+
+        Args:
+            group_name: The group's full name.
+
+        Returns:
+            A list of metric filters.
+
+        Raises:
+            ClientError, BotoCoreError: See the class. A missing group is a
+                ClientError.
+        """
+        pages = self._logs.get_paginator("describe_metric_filters").paginate(
+            logGroupName=group_name
+        )
+        return [found for page in pages for found in page["metricFilters"]]
 
     def _unless_missing(self, code, call, **arguments):
         """Makes a call whose answer may be that the setting was never made.

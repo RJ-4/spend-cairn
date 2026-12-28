@@ -43,7 +43,7 @@ flowchart TB
     db -->|"nightly pg_dump"| s3
     api -->|"sign-ups (from R2),<br/>AI cap (from R3)"| sns
     ec2 -->|"daily check:<br/>certificate alert"| sns
-    ec2 -->|"logs, disk use"| cw
+    ec2 -->|"logs, disk use, health"| cw
     ec2 -->|"read secrets, separate<br/>for each container"| ssm
 
     classDef ours fill:#ffd54a,stroke:#8a6d00,color:#1a1a1a

@@ -79,6 +79,9 @@ def change(path, value):
 
 SERVER = ("server_list", 0)
 RULE = ("groups", 0, "IpPermissions", 0)
+DOWN = ("server_alarm_data", "spend-cairn-server-down")
+DISK = ("server_alarm_data", "spend-cairn-disk-full")
+ERRORS = ("server_alarm_data", "spend-cairn-errors")
 API = ("repositories", "spend-cairn-api")
 KEPT = ("lifecycle_by_repository", "spend-cairn-api")
 TRUST = ("release_role_data", "AssumeRolePolicyDocument", "Statement", 0)
@@ -253,6 +256,34 @@ SUBJECT = "token.actions.githubusercontent.com:sub"
         (rules.check_backup_alarm, ("alarm_data", "ActionsEnabled"), False, "only action"),
         (rules.check_backup_alarm, ("alarm_data", "AlarmActions"), [], "only action"),
         (rules.check_backup_alarm, ("alarm_tag_list",), [], "tag"),
+        (rules.check_logs, ("log_group_data", "retentionInDays"), 90, "30 days"),
+        (rules.check_logs, ("filter_list",), [], "metric filter"),
+        (rules.check_logs, ("filter_list", 0, "filterPattern"), "ERROR", "metric filter"),
+        (
+            rules.check_logs,
+            ("filter_list", 0, "metricTransformations", 0, "metricName"),
+            "Other",
+            "metric filter",
+        ),
+        (rules.check_logs, ("log_group_tag_dict",), {}, "tag"),
+        (
+            rules.check_server_alarms,
+            (*DOWN, "MetricName"),
+            "StatusCheckFailed",
+            "spend-cairn-server-down: it does not watch",
+        ),
+        (rules.check_server_alarms, (*DOWN, "EvaluationPeriods"), 30, "3 out of 3"),
+        (rules.check_server_alarms, (*DOWN, "TreatMissingData"), "ignore", "as bad"),
+        (rules.check_server_alarms, (*DISK, "Threshold"), 99.0, "greater than 80"),
+        (rules.check_server_alarms, (*DISK, "TreatMissingData"), "breaching", "as good"),
+        (rules.check_server_alarms, (*ERRORS, "Threshold"), 500.0, "at least 5"),
+        (rules.check_server_alarms, (*ERRORS, "AlarmActions"), [], "spend-cairn-errors: its only"),
+        (
+            rules.check_server_alarms,
+            ("server_alarm_tags", "spend-cairn-disk-full"),
+            [],
+            "spend-cairn-disk-full: the alarm does not have the tag",
+        ),
     ],
 )
 def test_sec4_sec5_one_wrong_setting_is_reported(check, path, value, expected):
@@ -450,6 +481,61 @@ def test_sec3_a_missing_alarm_is_reported():
 
     with pytest.raises(rules.Missing, match="spend-cairn-backup-missing"):
         problems(rules.check_backup_alarm, aws)
+
+
+def test_a_missing_log_group_is_reported():
+    """Without the log group the check says so instead of crashing.
+
+    Returns:
+        None.
+
+    Raises:
+        AssertionError: The test fails.
+    """
+    aws = FakeAws()
+    aws.log_group_data = None
+
+    with pytest.raises(rules.Missing, match="/spend-cairn/containers"):
+        problems(rules.check_logs, aws)
+
+
+def test_every_missing_server_alarm_is_named():
+    """One missing alarm does not hide another.
+
+    Returns:
+        None.
+
+    Raises:
+        AssertionError: The test fails.
+    """
+    aws = FakeAws()
+    del aws.server_alarm_data["spend-cairn-server-down"]
+    del aws.server_alarm_data["spend-cairn-errors"]
+
+    assert problems(rules.check_server_alarms, aws) == [
+        "there is no alarm spend-cairn-server-down",
+        "there is no alarm spend-cairn-errors",
+    ]
+
+
+def test_sec6_the_server_may_only_add_lines_to_our_log_group():
+    """No statement lets the server read or delete logs.
+
+    Returns:
+        None.
+
+    Raises:
+        AssertionError: The test fails.
+    """
+    statements = samples.policy()["Statement"]
+    logs = [statement for statement in statements if "logs:" in str(statement["Action"])]
+
+    assert [(statement["Action"], statement["Resource"]) for statement in logs] == [
+        (
+            ["logs:CreateLogStream", "logs:PutLogEvents"],
+            "arn:aws:logs:ap-south-1:*:log-group:/spend-cairn/containers:*",
+        )
+    ]
 
 
 def test_sec3_the_server_may_only_add_backups_to_its_own_accounts_bucket():
