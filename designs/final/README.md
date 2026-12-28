@@ -26,7 +26,8 @@ The pictures are made from the mockup. After changing the mockup, take them agai
 - **Red:** only for error text, the outline of the wrong field, and the "Delete account" link on Profile.
 - **Shapes:** controls have 8 dp corners. Only stones, avatars, category icons and the add button are pebble-shaped.
 - **Amounts:** Indian grouping, paise hidden when zero. In the largest amounts, paise are smaller.
-- **Stones:** on Home there is one stone per category, largest at the bottom. Width follows the square root of the amount, so small categories stay visible. `TONE` in `screens.js` gives each category its stone colour.
+- **Stones:** on Home there is one stone per category, largest at the bottom. Width follows the square root of the amount, so small categories stay visible. `TONE` in `screens.js` gives each category its stone colour. Insurance is not in it: the app gives it the second tone (`s2`), with a shield icon.
+- **Add expense:** the category is chosen in a bottom sheet of the 12 categories with their icons. Prepaid card, which the mockup does not draw, is a third row of the payment modes.
 
 ## Screens
 
@@ -68,7 +69,6 @@ Decide these when building the screen they belong to:
 
 - Loading
 - Choosing the period on Home, and picking custom dates
-- Choosing a category in the expense form
 - An expense list with no results, and "No earlier data" in the comparison
 - The full privacy notice
 - Changing the display name

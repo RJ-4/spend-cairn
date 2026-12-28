@@ -664,7 +664,11 @@ Text in expenses could try to give the AI instructions. The protection does not 
 
 **Structure:** each screen has a Compose UI and a ViewModel that holds its state. ViewModels get data from repositories, which call the API. There is no local database.
 
-- Every save, edit or delete makes the home, list and analysis data reload.
+- Every save, edit or delete makes the home, list and analysis data reload. So does one whose outcome is unknown, such as after a lost answer. A started save, edit or delete is finished even if its screen closes.
+- The list and the expense form are switched by a plain state, without a navigation library.
+- What the signed-in screens hold is dropped when the user is no longer in. Typed text that must survive the end of the process is in saved state that the session holds, which logout empties. The repository reports an ended session, a new privacy notice and a too old app, so those screens do nothing about them.
+- The expense form makes one ID and keeps it with what was typed (EXP-10). If the server says the ID is stored with other values, the app saves the typed values as an edit ([decision 0013](decisions/0013-retry-with-changed-values.md)). The form cannot be closed while it saves. "My expense" in the form is a preview worked out on the phone, and the server's values are what is stored.
+- The phone keeps the last used payment mode until the session ends ([decision 0015](decisions/0015-the-last-payment-mode.md)).
 - Amounts are converted between text and `BigDecimal`, never through floating-point numbers. The app repeats the server's checks for quick feedback, but the server decides.
 - A typed or pasted amount may have spaces around it, a rupee sign in front, commas among the rupees and at most 2 decimals, up to ₹10,00,00,000. Anything else is refused with a reason, also a space after the sign. Commas are not checked for their place, so `12,50` is read as 1,250. Whether 0 is allowed is the form's rule. Patterns name digits as `[0-9]`, because Android's `\d` also matches digits of other scripts.
 - The real version allows only HTTPS. The test version may also use plain HTTP, but only to your PC. The server address is fixed when the APK is built, so changing it needs a new APK. The address is reserved in AWS, so it survives a server rebuild. It is given to the build as a Gradle property that is kept on the PC, so it is not in Git.
