@@ -665,6 +665,7 @@ Text in expenses could try to give the AI instructions. The protection does not 
 **Structure:** each screen has a Compose UI and a ViewModel that holds its state. ViewModels get data from repositories, which call the API. There is no local database.
 
 - Every save, edit or delete makes the home, list and analysis data reload. So does one whose outcome is unknown, such as after a lost answer. A started save, edit or delete is finished even if its screen closes.
+- The list also loads again when the app comes back on another day in India. A newer request cancels the older one, so a late answer never replaces a newer one. An expense that a later page sends again is shown once. After a change, the list starts again from the first page.
 - The list and the expense form are switched by a plain state, without a navigation library.
 - What the signed-in screens hold is dropped when the user is no longer in. Typed text that must survive the end of the process is in saved state that the session holds, which logout empties. The repository reports an ended session, a new privacy notice and a too old app, so those screens do nothing about them.
 - The expense form makes one ID and keeps it with what was typed (EXP-10). If the server says the ID is stored with other values, the app saves the typed values as an edit ([decision 0013](decisions/0013-retry-with-changed-values.md)). The form cannot be closed while it saves. "My expense" in the form is a preview worked out on the phone, and the server's values are what is stored.
