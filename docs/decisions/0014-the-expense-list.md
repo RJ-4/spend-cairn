@@ -16,6 +16,7 @@
 
 **What follows:**
 - The app scrolls and never jumps to a page, so nothing is lost.
+- The query of a later page also asks for dates up to the cursor's date. It changes no result, but the index then starts at the page: with 10,000 expenses, a late page took 0.08 ms instead of 6.2 ms.
 - The cursor is not signed and holds no filters. Every query names the user, so a changed cursor shows only the user's own expenses.
 - `expense` uses `reporting`, never the other way. `reporting.service` and `reporting.model` are open to other modules, beside `user.service` ([decision 0012](0012-packages-by-layer-and-module-check.md)).
 - The reports are plain SQL with `JdbcClient`, because a JPA repository in `reporting` would need the entity of `expense`.
