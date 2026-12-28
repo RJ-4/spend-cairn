@@ -27,7 +27,7 @@ The pictures are made from the mockup. After changing the mockup, take them agai
 - **Shapes:** controls have 8 dp corners. Only stones, avatars, category icons and the add button are pebble-shaped.
 - **Amounts:** Indian grouping, paise hidden when zero. In the largest amounts, paise are smaller.
 - **Stones:** on Home there is one stone per category, largest at the bottom. Width follows the square root of the amount, so small categories stay visible. `TONE` in `screens.js` gives each category its stone colour. Insurance is not in it: the app gives it the second tone (`s2`), with a shield icon.
-- **Expense list:** until Home, Analysis and Chat exist, it is the first screen, without bottom tabs, and "Log out" is in a menu behind the avatar. Days have no total, although the mockup shows one, because the server sends none. An empty result shows a short message, with "Clear filters" unless the list already shows the current month and all categories.
+- **Expense list:** until Home, Analysis and Chat exist, it is the first screen, without bottom tabs, and "Log out" is in a menu behind the avatar. The total on each day's header is the server's. An empty result shows a short message, with "Clear filters" unless the list already shows the current month and all categories.
 - **Filters:** custom dates use the Material date range picker. The app works out no dates of a period, so the screen shows dates only for a custom range.
 - **Loading** is a spinner.
 - **Edit expense:** deleting, a failed delete with "Retry", an expense deleted elsewhere, loading and a load that failed have no picture. The amounts under the bill go under each other when they do not fit side by side, and a long category name goes below its label.

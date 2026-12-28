@@ -191,6 +191,7 @@ Fixed categories: Groceries, Dining, Bills & recharges, Fuel & transport, Shoppi
 | LIST-2 | Can be combined with one or more categories. | R1 |
 | LIST-3 | Shows My expenses, Total paid and Pending back for all matching expenses, not just the ones loaded so far. | R1 |
 | LIST-4 | Newest expense date first. More items load on scrolling. | R1 |
+| LIST-5 | Each day in the list shows its My expenses total, over all matching expenses of that day, not just the ones loaded so far **[New]**. | R1 |
 
 ### 4.7 Analysis screen
 
