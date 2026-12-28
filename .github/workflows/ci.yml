@@ -44,6 +44,11 @@ jobs:
       - name: Check that the database and Caddy log no data
         run: bash .github/scripts/test_server_logs.sh
 
+      # Restores a backup of made-up data with infra/restore.sh, in the database of
+      # infra/compose.yaml (REL-1).
+      - name: Test the restore script
+        run: bash .github/scripts/test_restore.sh
+
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:

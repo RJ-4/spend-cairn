@@ -387,7 +387,7 @@ Run it after every change in the console. It checks only what [`rules.py`](../in
 
 ## 16. Backups
 
-Every night at 2:00 in India, [`infra/backup.sh`](../infra/backup.sh) dumps the database and stores the dump in S3. The server can only add files: it cannot read, replace or delete them. A CloudWatch alarm sends an email when no backup was reported for 26 hours ([decision 0016](decisions/0016-backups.md)). Restoring comes with plan step 5.2.
+Every night at 2:00 in India, [`infra/backup.sh`](../infra/backup.sh) dumps the database and stores the dump in S3. The server can only add files: it cannot read, replace or delete them. A CloudWatch alarm sends an email when no backup was reported for 26 hours ([decision 0016](decisions/0016-backups.md)). [Restore and rebuild](restore.md) has the steps to get the data back.
 
 ### The bucket
 
