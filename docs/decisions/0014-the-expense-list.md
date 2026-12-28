@@ -20,3 +20,4 @@
 - The cursor is not signed and holds no filters. Every query names the user, so a changed cursor shows only the user's own expenses.
 - `expense` uses `reporting`, never the other way. `reporting.service` and `reporting.model` are open to other modules, beside `user.service` ([decision 0012](0012-packages-by-layer-and-module-check.md)).
 - The reports are plain SQL with `JdbcClient`, because a JPA repository in `reporting` would need the entity of `expense`.
+- Each day of the list has its total from `reporting` too (LIST-5, added later), because the app holds only the pages it has loaded and never adds up.

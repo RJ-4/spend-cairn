@@ -451,13 +451,14 @@ The answer is 200:
 - `from`, `to`: the dates of the period.
 - `totals`: `myExpenseAmount`, `totalPaidAmount` and `pendingBackAmount` of **all** matching expenses, on every page. They are `"0.00"` when nothing matches.
 - `expenses`: up to 30, each with the same fields as when adding.
+- `days`: for each expense date on this page, newest first, its `date` and `myExpenseAmount` (LIST-5). The amount covers all matching expenses of that date, also those on other pages. It is `[]` when nothing matches. The app shows it and adds nothing up. An older app ignores the field.
 - `nextCursor`: text for the next page, or `null` when there is no more.
 
 - **Order:** the newest expense date first. On one date, the most recently added first.
 - **Pages** continue after the last expense of the page before, not after a count. So adding or deleting an expense while the user scrolls repeats or skips no other one. An expense whose date is edited meanwhile can be seen twice or missed until the list is loaded again.
 - **Later pages:** the period is worked out again for each request, so it moves on at midnight in India. The app therefore asks for later pages with `period=CUSTOM` and the `from` and `to` of the first answer.
 - **Refusals:** a wrong value, a wrong combination, a parameter other than `category` sent twice, or an address that cannot be read gives 400 `INVALID_REQUEST`, with a fixed text. Unknown parameters are ignored.
-- **One moment:** the totals and the page are read in two transactions, so a change made between them can show in only one of the two, for that answer.
+- **One moment:** the totals, the page and the day totals are read in separate transactions, so a change made between them can show in only some of them, for that answer. A date whose expenses were all deleted in between has no entry in `days`.
 
 The reasons for the pages and for the modules are in [decision 0014](decisions/0014-the-expense-list.md).
 
@@ -530,7 +531,7 @@ Steps 1 to 5 and 7 are built. They apply to every path under `/api/`, and not to
 ## 6. Expenses and reporting
 
 - `PeriodResolver` turns a period name into two dates, following spec section 3.3. It uses a clock set to India time that tests can replace.
-- `ReportingService` is the only code that adds up expenses. It takes a user, a date range and categories, and gives the three totals of the list. The view (`MY_EXPENSE` or `TOTAL_PAID`) is added with the home screen (step 4.1).
+- `ReportingService` is the only code that adds up expenses. It takes a user, a date range and categories, and gives the three totals of the list, and for the dates of a page the My expenses total of each day (LIST-5). The view (`MY_EXPENSE` or `TOTAL_PAID`) is added with the home screen (step 4.1).
 - Both are in the `reporting` module, with its SQL. The `expense` module lists the expenses and asks `reporting` for the period and the totals. `reporting` uses nothing of `expense`, and takes categories as their codes.
 - Results are not cached, so changes show immediately (EXP-9). The index should make this fast enough, and the PERF-1 test confirms it.
 - **Comparison:** for the current month, both sides use days 1 to N, where N is today's day number, limited to the length of the other month. The API returns the actual dates for the label.
