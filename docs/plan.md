@@ -192,6 +192,7 @@ The repositories are public, so all proof uses made-up data and contains no secr
 - [x] **3.8 A total for each day** (`api`, `android`) LIST-5
   - Build: the list's answer has the My expenses total of each day on the page, and the app shows it on the day's header.
   - Proof: tests that a day's total covers expenses on other pages and follows the filters, and UI tests that the app shows the server's figure.
+  - Done in [api#22](https://github.com/RJ-4/spend-cairn-api/pull/22), [android#19](https://github.com/RJ-4/spend-cairn-android/pull/19), [shared#143](https://github.com/RJ-4/spend-cairn/pull/143).
 
 **Phase check:** the owner enters the 7 valid cases of spec section 3.2 on their phone and compares each result with the table.
 
