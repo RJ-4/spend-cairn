@@ -178,6 +178,7 @@ The repositories are public, so all proof uses made-up data and contains no secr
 - [ ] **3.5 Add form** (`android`) EXP-1, EXP-2, EXP-3, EXP-4, EXP-5, EXP-11
   - Build: the form with its collapsed parts. Design the category choice first. Insurance needs an icon and a stone colour, which the final design does not have yet (step 4.2 uses the stone colours). Decide where the last payment mode is remembered.
   - Proof: UI tests for a normal, a shared and an invalid expense. After a lost connection the text is still there and Retry creates one expense. Five typical expenses are timed on a real phone.
+  - Built in [android#14](https://github.com/RJ-4/spend-cairn-android/pull/14), [android#16](https://github.com/RJ-4/spend-cairn-android/pull/16), [shared#127](https://github.com/RJ-4/spend-cairn/pull/127). The timing is still to do.
 - [ ] **3.6 List and filters** (`android`) LIST-1
   - Build: the list, totals, periods and categories. Design the custom dates and the empty result first.
   - Proof: UI tests for combined filters. The shown totals equal those from the API.
