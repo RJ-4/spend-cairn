@@ -182,6 +182,7 @@ The repositories are public, so all proof uses made-up data and contains no secr
 - [x] **3.6 List and filters** (`android`) LIST-1
   - Build: the list, totals, periods and categories. Design the custom dates and the empty result first.
   - Proof: UI tests for combined filters. The shown totals equal those from the API.
+  - Done in [android#15](https://github.com/RJ-4/spend-cairn-android/pull/15), [shared#128](https://github.com/RJ-4/spend-cairn/pull/128).
 - [ ] **3.7 Edit and delete in the app** (`android`) EXP-6, EXP-8, EXP-9
   - Build: editing, repayment status, delete confirmation, and the "changed elsewhere" screen.
   - Proof: UI tests for each. The list and its totals change right after saving.
