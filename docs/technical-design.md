@@ -155,7 +155,7 @@ Backend modules: `auth`, `user`, `expense`, `reporting`, `ai` (redaction, limits
 
 | Repository | Layers |
 |---|---|
-| `spend-cairn-api` | Controller, service, repository, each a package inside its module, except in `common`. The data they pass is in `entity` (database), `dto` (API), `enums` and `model` (between layers). |
+| `spend-cairn-api` | Controller, service, repository, each a package inside its module, except in `common`. The data they pass is in `entity` (database), `dto/request` and `dto/response` (API), `enums` and `model` (between layers). MapStruct mappers are in the module's `mapper` package. |
 | `spend-cairn-android` | Compose screen, ViewModel, repository, Retrofit API |
 | `spend-cairn-ai` | Route, service or LangGraph graph, client for Claude or the backend |
 
