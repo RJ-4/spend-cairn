@@ -77,7 +77,7 @@ The role is what the server may do in AWS. It gets no stored keys.
 3. Name: `spend-cairn-server`. Add the tag. Create it.
 4. Open the role, **Add permissions → Create inline policy → JSON**, paste the contents of [`infra/server-role-policy.json`](../infra/server-role-policy.json), and name it `spend-cairn-server`.
 
-The policy lets the server download our images, read our secrets, send alerts to our topic, add backups to our bucket and report them (section 16). The `*` in its addresses stands for the account number, so that it does not appear in the repository.
+The policy lets the server download our images, read our secrets, send alerts to our topic, add backups to our bucket and report them (section 16), and write our logs and report its health (section 17). The `*` in its addresses stands for the account number, so that it does not appear in the repository.
 
 **When the policy file changes:** open the role, open the inline policy `spend-cairn-server`, choose **Edit** and **JSON**, replace everything with the file's new contents, and save.
 
@@ -263,7 +263,7 @@ The server's role may publish to this topic and to no other (section 3).
 
 ## 11. Start the app
 
-This needs a release of both services (section 8), and the passwords and login settings (section 9). The server keeps a copy of this repository, and [`infra/start.sh`](../infra/start.sh) starts the containers of [`infra/compose.yaml`](../infra/compose.yaml) from it: Caddy, the backend, the AI service and PostgreSQL.
+This needs a release of both services (section 8), the passwords and login settings (section 9), and the log group (section 17). The server keeps a copy of this repository, and [`infra/start.sh`](../infra/start.sh) starts the containers of [`infra/compose.yaml`](../infra/compose.yaml) from it: Caddy, the backend, the AI service and PostgreSQL.
 
 A server that was set up before the setup installed AWS's command line tool needs that first: [run the setup again](#run-the-setup-again).
 
@@ -282,7 +282,7 @@ sudo git -C /opt/spend-cairn checkout --detach origin/main
 sudo bash /opt/spend-cairn/infra/start.sh
 ```
 
-It worked if the last line is `spend-cairn-start: everything is running`, after four lines with `PASS`. At every start, it also creates the backend's database account `sc_app`, or sets its password again, and says `database account of the backend: ready`. It also installs the daily certificate check (section 12) and the nightly backup (section 16). It prints no account number, address, password or login setting, so you can copy all of it into a report. The containers start again by themselves after a restart of the server.
+It worked if the last line is `spend-cairn-start: everything is running`, after four lines with `PASS`. At every start, it also creates the backend's database account `sc_app`, or sets its password again, and says `database account of the backend: ready`. It also installs the daily certificate check (section 12), the nightly backup (section 16) and the health report (section 17). It prints no account number, address, password or login setting, so you can copy all of it into a report. The containers start again by themselves after a restart of the server.
 
 The database is created on the first start only, by [`infra/db-init.sh`](../infra/db-init.sh). If that fails, the backend cannot sign in, and a new start does not try again. The top of the file says how to recover.
 
@@ -353,6 +353,7 @@ The run's summary shows the service versions and how long the app did not answer
 
 - *No longer stored in ECR:* that version's image was deleted (section 2). Nothing was changed. Choose a newer tag.
 - *`… could not be read from Parameter Store`:* the line names a setting of the Google login. Create it, or correct its name (section 9). Nothing was changed.
+- *`the log group … cannot be written to`:* create the log group, or update the server's role (section 17). Nothing was changed.
 - *A check failed:* the server may run the new version in part. Run Deploy with the last tag that worked.
 - *No server took the command:* the server is stopped, or AWS's agent is not running (section 7).
 
@@ -381,7 +382,7 @@ python3 spend-cairn/infra/aws_check/check.py
 
 CloudShell keeps the folder. The next time, run `git -C spend-cairn pull` instead of the first command.
 
-Each part shows `PASS`, or `FAIL` with what was expected. The last line must be `13 checks, 0 failed`. The two backup checks fail until section 16 is done. The output has no account number, address or email, so you can copy all of it into a report.
+Each part shows `PASS`, or `FAIL` with what was expected. The last line must be `15 checks, 0 failed`. The two backup checks fail until section 16 is done, and the checks of the role, the logs and the server alarms until section 17 is done. The output has no account number, address or email, so you can copy all of it into a report.
 
 Run it after every change in the console. It checks only what [`rules.py`](../infra/aws_check/rules.py) lists. It cannot see the start script, the region of other resources, or whether you confirmed the alert email.
 
@@ -465,6 +466,112 @@ The email comes more than a day after the last backup. AWS can wait some hours l
 
 **When an alert arrives:** read the script's output with the `journalctl` command above, then start the backup by hand.
 
+## 17. Logs and alerts
+
+The containers' logs go to CloudWatch and are kept for 30 days. Three alarms send an email when the server is down, its disk is nearly full or the backend logs errors again and again ([decision 0018](decisions/0018-logs-and-server-alerts.md)). With the backup alarm, that is 4 alarms and 4 metrics, and a few MB of logs a month. AWS's price page gives 10 alarms, 10 metrics and 5 GB of logs free. Without that allowance they would cost under about ₹200 a month.
+
+**Order:** create the log group and update the role **before the first deployment that has `compose.logs.yaml`**. Without them, the deployment stops and changes nothing.
+
+### The log group
+
+**CloudWatch → Logs → Log groups → Create log group**
+
+| Setting | Value | Reason |
+|---|---|---|
+| Name | `/spend-cairn/containers` | `start.sh`, the role and the check script name it |
+| Retention | **1 month (30 days)** | The default keeps logs for ever |
+| Log class | **Standard** | The other one cannot count errors |
+| Tags | The `project` tag | |
+
+### Let the server write logs
+
+Update the inline policy of the role `spend-cairn-server` with [`infra/server-role-policy.json`](../infra/server-role-policy.json), as section 3 describes. The new part, `WriteOurLogs`, lets the server add lines to this log group only. It cannot read or delete them.
+
+Then deploy (section 13). The run's summary and log show as usual, and the line `health report every 5 minutes: installed` is new. After a few minutes, the log group has the streams `api`, `db`, `caddy`, `ai` and `start-check`. `sudo docker logs` on the server works as before.
+
+### Count the backend's errors
+
+Open the log group, **Metric filters → Create metric filter**:
+
+| Setting | Value | Reason |
+|---|---|---|
+| Filter pattern | `"Z ERROR ["`, with the quotation marks | An error line of the backend has the time, ending in `Z`, then `ERROR` and the thread in `[` |
+| Filter name | `spend-cairn-errors` | The check script looks for it |
+| Metric namespace | `SpendCairn` | |
+| Metric name | `BackendErrors` | |
+| Metric value | `1` | Each error line counts once. Its stack trace is part of the same entry. |
+| Default value | Leave empty | |
+
+### The three alarms
+
+First check that the server reports, in its **Session Manager window**:
+
+```
+sudo journalctl -u spend-cairn-health -n 5 --no-pager
+```
+
+It worked if a line says `PASS, healthy and reported`. The metrics can take some minutes to appear in the console.
+
+For the first two alarms: **CloudWatch → Alarms → All alarms → Create alarm → Select metric → `SpendCairn` → Metrics with no dimensions**. For the third, the metric appears only after a first error, so start in the log group: **Metric filters**, select `spend-cairn-errors`, **Create alarm**.
+
+| Setting | Server down | Disk full | Errors |
+|---|---|---|---|
+| Metric | `ServerHealthy` | `DiskUsedPercent` | `BackendErrors` |
+| Statistic | **Sum** | **Maximum** | **Sum** |
+| Period | **5 minutes** | **5 minutes** | **5 minutes** |
+| Condition, static | **Lower** than `1` | **Greater** than `80` | **Greater/Equal** than `5` |
+| Datapoints to alarm | `3` out of `3` | `1` out of `1` | `1` out of `1` |
+| Missing data treatment | **Treat missing data as bad** | **Treat missing data as good** | **Treat missing data as good** |
+| Action | **In alarm**, topic `spend-cairn-alerts` | The same | The same |
+| Name | `spend-cairn-server-down` | `spend-cairn-disk-full` | `spend-cairn-errors` |
+
+Then add the tag to each alarm. A server that is down reports nothing, so silence is what sets off the first one. It also goes off when the app stops answering, or cannot reach the database, for about 15 minutes.
+
+### Trigger each alarm once
+
+All in the server's **Session Manager window**, one at a time. Each ends with an email from AWS. The app does not work while Caddy or the database is stopped.
+
+**Server down:** stop Caddy, wait for the email, about 20 minutes, then start it again.
+
+```
+sudo docker stop spend-cairn-caddy-1
+```
+
+```
+sudo docker start spend-cairn-caddy-1
+```
+
+**Disk full:** fill the disk to about 85% with an empty file, wait for the email, about 10 minutes, then remove the file.
+
+```
+sudo bash -c 'read -r size used < <(df -B1 --output=size,used / | tail -n 1); fallocate -l $((size * 85 / 100 - used)) /var/tmp/spend-cairn-filler'
+df -h /
+```
+
+```
+sudo rm /var/tmp/spend-cairn-filler
+```
+
+**Errors:** stop the database and send 10 requests with a made-up session, which the backend cannot look up. Then start the database again. It takes under a minute, and the email comes within about 10 minutes.
+
+```
+sudo docker stop spend-cairn-db-1
+for i in $(seq 10); do sudo docker exec spend-cairn-caddy-1 wget -q -O /dev/null --header 'X-App-Version: 9.9.9' --header 'Authorization: Bearer made-up' http://api:8080/api/v1/me & done; wait
+sudo docker start spend-cairn-db-1
+```
+
+Each request should print `server returned error: HTTP/1.1 500`.
+
+### Read the logs, and act on an alarm
+
+**CloudWatch → Logs → Log groups → `/spend-cairn/containers`**, then a stream. Caddy's lines can hold the server's address, so remove it before you share any.
+
+- **Server down:** check that the instance runs (EC2), then on the server `sudo docker ps` and `sudo journalctl -u spend-cairn-health -n 20 --no-pager`. `start.sh` (section 11) starts everything again.
+- **Disk full:** `df -h /` and `sudo docker system df` show what fills it. Old images are removed with `sudo docker image prune -a`, which keeps those in use. A rollback then downloads its images again.
+- **Errors:** search the stream `api` for `ERROR`. Each has its exception, and for the database the SQLSTATE ([design 10.1](technical-design.md#101-logs)).
+
+A rollback to a tag from before this section stops sending logs to CloudWatch, so the error alarm stays silent. The other alarms keep working.
+
 ## Deleting everything
 
 First download a final backup, once there is data. Then, in Mumbai, in this order:
@@ -480,7 +587,7 @@ First download a final backup, once there is data. Then, in Mumbai, in this orde
 - [ ] **GitHub secrets:** delete `AWS_ROLE_ARN` in `spend-cairn-api` and `spend-cairn-ai`, and `AWS_DEPLOY_ROLE_ARN` in `spend-cairn`.
 - [ ] **Parameter Store:** delete everything under `/spend-cairn/`.
 - [ ] **SNS:** delete the topic `spend-cairn-alerts` and its subscription.
-- [ ] **CloudWatch:** delete the alarm `spend-cairn-backup-missing`.
+- [ ] **CloudWatch:** delete the alarms `spend-cairn-backup-missing`, `spend-cairn-server-down`, `spend-cairn-disk-full` and `spend-cairn-errors`, and the log group `/spend-cairn/containers`, which takes its metric filter with it.
 - [ ] **S3:** empty the backup bucket, then delete it.
 - [ ] **Tag Editor** (in Resource Groups): a search in all regions for `project` = `spend-cairn` finds nothing.
 - [ ] **Next month's bill** shows no new cost. Then delete the budget.

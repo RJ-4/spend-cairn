@@ -86,7 +86,7 @@ sudo docker exec spend-cairn-db-1 psql -U postgres -c 'DROP DATABASE spendcairn_
 
 ## Rebuild the server
 
-For a server or disk that is lost. These stay in AWS, so do not create them again: the backups and their bucket, the images in ECR, the parameters, the roles, the firewall, the reserved address, the alert topic, the alarm and the Systems Manager document.
+For a server or disk that is lost. These stay in AWS, so do not create them again: the backups and their bucket, the images in ECR, the parameters, the roles, the firewall, the reserved address, the alert topic, the alarms, the log group and the Systems Manager document.
 
 Follow these sections of the [setup guide](aws-setup.md):
 

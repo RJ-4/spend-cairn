@@ -402,6 +402,57 @@ def test_alarm_is_read_by_name(stubbed):
     assert aws.alarm_tags(arn) == samples.TAGS
 
 
+def test_log_group_is_found_by_its_exact_name(stubbed):
+    """A group whose name only starts the same is not ours.
+
+    Args:
+        stubbed: The account and its Stubbers.
+
+    Returns:
+        None.
+
+    Raises:
+        AssertionError: The test fails.
+    """
+    aws, stubbers = stubbed
+    logs = stubbers["logs"]
+    asked = {"logGroupNamePrefix": rules.LOG_GROUP}
+    other = {**samples.log_group(), "logGroupName": f"{rules.LOG_GROUP}-old"}
+    found = {"logGroups": [other, samples.log_group()]}
+    logs.add_response("describe_log_groups", found, asked)
+    logs.add_response("describe_log_groups", {"logGroups": [other]}, asked)
+
+    assert aws.log_group(rules.LOG_GROUP) == samples.log_group()
+    assert aws.log_group(rules.LOG_GROUP) is None
+
+
+def test_log_group_tags_and_metric_filters_are_read(stubbed):
+    """The tags are asked for without the ":*" at the end of the group's ARN.
+
+    Args:
+        stubbed: The account and its Stubbers.
+
+    Returns:
+        None.
+
+    Raises:
+        AssertionError: The test fails.
+    """
+    aws, stubbers = stubbed
+    logs = stubbers["logs"]
+    arn = samples.log_group()["arn"]
+    tags = {"project": "spend-cairn"}
+    logs.add_response("list_tags_for_resource", {"tags": tags}, {"resourceArn": arn[:-2]})
+    logs.add_response(
+        "describe_metric_filters",
+        {"metricFilters": [samples.metric_filter()]},
+        {"logGroupName": rules.LOG_GROUP},
+    )
+
+    assert aws.log_group_tags(arn) == tags
+    assert aws.metric_filters(rules.LOG_GROUP) == [samples.metric_filter()]
+
+
 def test_budget_alerts_say_only_whether_an_email_is_set(stubbed):
     """The email address is not passed on.
 
@@ -498,5 +549,5 @@ def test_main_uses_the_policy_files_and_reports_refused_calls():
     lines = []
 
     assert check.main(Refusing(), lines.append) == 1
-    assert lines[-1] == "13 checks, 13 failed"
+    assert lines[-1] == "15 checks, 15 failed"
     assert "        AWS could not answer: UnauthorizedOperation" in lines

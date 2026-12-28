@@ -24,7 +24,7 @@ jobs:
         run: bash .github/scripts/test_deploy_scripts.sh
 
       # Compose only reads its file, and Caddy only reads its own, so nothing is started.
-      # The six values are made up.
+      # compose.logs.yaml, which the server adds, is read with it. The values are made up.
       - name: Check the Compose file and the Caddyfile
         env:
           REGISTRY: registry.example.com
@@ -33,8 +33,11 @@ jobs:
           DB_APP_PASSWORD: made-up
           GOOGLE_CLIENT_ID: made-up.apps.example.com
           ALLOWED_EMAILS: person@example.com,other@example.com
+          REGION: ap-south-1
+          LOG_GROUP: /spend-cairn/containers
         run: |
           docker compose --file infra/compose.yaml config --quiet
+          docker compose --file infra/compose.yaml --file infra/compose.logs.yaml config --quiet
           image=$(docker compose --file infra/compose.yaml config --images caddy)
           docker run --rm --env SERVER_ADDRESS \
             --volume "$PWD/infra/Caddyfile:/etc/caddy/Caddyfile:ro" \

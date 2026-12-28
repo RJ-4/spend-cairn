@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Starts or updates SpendCairn on the server: the containers of compose.yaml,
-# with the image storage, the server's address, the database passwords and the
-# settings of the Google login read on the server itself. It also creates the
-# database account of the backend. Run it there, as root:
+# which log to CloudWatch as compose.logs.yaml says, with the image storage, the
+# server's address, the database passwords and the settings of the Google login
+# read on the server itself. It also creates the database account of the backend
+# and installs the timers. Run it there, as root:
 #
 #   sudo bash /opt/spend-cairn/infra/start.sh
 #
@@ -11,10 +12,11 @@
 # Parameters: none.
 # Returns: exit status 0 when both services are healthy, HTTPS answers with a
 # trusted certificate and the AI service cannot reach the database.
-# Fails: exit status 3 when a setting of the Google login cannot be read, or an
-# image is no longer stored in ECR or cannot be downloaded, and then nothing was
-# changed. Exit status 1 when a start, the database account or a check fails, and
-# the failing command's status when another setting cannot be read.
+# Fails: exit status 3 when a setting of the Google login cannot be read, an
+# image is no longer stored in ECR or cannot be downloaded, or the log group
+# cannot be written to, and then nothing was changed. Exit status 1 when a start,
+# the database account or a check fails, and the failing command's status when
+# another setting cannot be read.
 set -euo pipefail
 # Without this, a failure inside $(...) would be missed.
 shopt -s inherit_errexit
@@ -36,6 +38,11 @@ readonly NOTHING_CHANGED=3
 
 COMPOSE_FILE="$(dirname "$(readlink -f "$0")")/compose.yaml"
 readonly COMPOSE_FILE
+# Added to compose.yaml on the server only, so that the containers log to CloudWatch.
+LOGS_FILE="$(dirname "$COMPOSE_FILE")/compose.logs.yaml"
+readonly LOGS_FILE
+# The log group of the setup guide, which compose.logs.yaml reads.
+export LOG_GROUP='/spend-cairn/containers'
 
 # Prints one line of progress.
 # Parameters: the words to print.
@@ -51,11 +58,11 @@ hide() {
   sed -E -e 's/[0-9]{12}/ACCOUNT/g' -e 's/([0-9]{1,3}[.-]){3}[0-9]{1,3}/ADDRESS/g'
 }
 
-# Runs Docker Compose on our file.
+# Runs Docker Compose on our files.
 # Parameters: the arguments for "docker compose".
 # Returns: its exit status. Fails: when it fails.
 compose() {
-  docker compose --file "$COMPOSE_FILE" "$@"
+  docker compose --file "$COMPOSE_FILE" --file "$LOGS_FILE" "$@"
 }
 
 # Reads one fact about this server.
@@ -79,7 +86,7 @@ parameter() {
 # Sets what compose.yaml needs, as environment variables: REGISTRY,
 # SERVER_ADDRESS, DB_OWNER_PASSWORD, DB_APP_PASSWORD, GOOGLE_CLIENT_ID and
 # ALLOWED_EMAILS. None of them is printed or saved in a file of ours. It also
-# sets REGION, the server's AWS region.
+# sets REGION, the server's AWS region, which compose.logs.yaml reads too.
 # Parameters: none.
 # Returns: 0. Fails: with 3 when a setting of the Google login cannot be read,
 # after naming its parameter, and otherwise when another one cannot be read.
@@ -106,7 +113,7 @@ print(next(iter(json.load(open("/root/.docker/config.json"))["credHelpers"])))
     return "$NOTHING_CHANGED"
   }
 
-  export REGISTRY SERVER_ADDRESS DB_OWNER_PASSWORD DB_APP_PASSWORD \
+  export REGION REGISTRY SERVER_ADDRESS DB_OWNER_PASSWORD DB_APP_PASSWORD \
     GOOGLE_CLIENT_ID ALLOWED_EMAILS
 }
 
@@ -134,6 +141,20 @@ check_images_stored() {
     fi
   done <<<"$images"
   return "$missing"
+}
+
+# Checks that a container can log to the log group, by starting one that does
+# nothing else. Without the group, or the right to write to it, Docker would
+# refuse to start every container, and the app would be down.
+# Parameters: none. Reads REGION and LOG_GROUP. The images must be downloaded.
+# Returns: 0 when it can, 1 when it cannot. Fails: never else.
+check_log_group() {
+  local image
+  image=$(compose config --images caddy) || return 1
+  docker run --rm --network none --entrypoint true \
+    --log-driver awslogs --log-opt "awslogs-region=$REGION" \
+    --log-opt "awslogs-group=$LOG_GROUP" --log-opt awslogs-stream=start-check \
+    "$image" 2>&1 | hide
 }
 
 # Creates sc_app, the database account that the backend signs in with, or sets
@@ -243,24 +264,40 @@ install_certificate_check() {
   say "daily certificate check: installed"
 }
 
-# Installs the nightly backup, or updates it. The script is copied out of the
-# repository, so that a rollback to a commit without it keeps the backups.
+# Installs a timer and the script it runs. The script is copied out of the
+# repository, so that a rollback to a commit without it keeps it running.
+# Parameters: the script's file name, then the name of the timer and of its
+# service, without the ending.
+# Returns: 0. Fails: when the script or the timer cannot be installed.
+install_kept_timer() {
+  install -D -m 0755 "$(dirname "$COMPOSE_FILE")/$1" "/usr/local/lib/spend-cairn/$1"
+  install_timer "$2"
+}
+
+# Installs the nightly backup, or updates it.
 # Parameters: none.
 # Returns: 0. Fails: when the script or the timer cannot be installed.
 install_backup() {
-  install -D -m 0755 "$(dirname "$COMPOSE_FILE")/backup.sh" \
-    /usr/local/lib/spend-cairn/backup.sh
-  install_timer spend-cairn-backup
+  install_kept_timer backup.sh spend-cairn-backup
   say "nightly backup: installed"
 }
 
-# Downloads the images, starts the database, creates the backend's account,
-# starts or updates the containers, installs the certificate check and the
-# backup, and checks the containers.
+# Installs the health report that the alarms watch, or updates it.
 # Parameters: none.
-# Returns: 0 when every check passes. Fails: with 3 when the images or a setting
-# of the Google login cannot be had, before anything is changed, with the failing
-# command's status when another setting cannot be read, and with 1 otherwise.
+# Returns: 0. Fails: when the script or the timer cannot be installed.
+install_health_report() {
+  install_kept_timer report-health.sh spend-cairn-health
+  say "health report every 5 minutes: installed"
+}
+
+# Downloads the images, checks the log group, starts the database, creates the
+# backend's account, starts or updates the containers, installs the timers and
+# checks the containers.
+# Parameters: none.
+# Returns: 0 when every check passes. Fails: with 3 when the images, a setting of
+# the Google login or the log group cannot be had, before anything is changed,
+# with the failing command's status when another setting cannot be read, and
+# with 1 otherwise.
 main() {
   if [[ $(id -u) -ne 0 ]]; then
     say "run it with sudo"
@@ -279,6 +316,10 @@ main() {
     return "$NOTHING_CHANGED"
   fi
   say "images: downloaded"
+  if ! check_log_group; then
+    say "the log group $LOG_GROUP cannot be written to: see setup guide section 17"
+    return "$NOTHING_CHANGED"
+  fi
   # The account must exist before the backend starts, and it is made inside the
   # running database.
   if ! compose up --detach --wait --wait-timeout 180 db 2>&1 | hide; then
@@ -299,6 +340,7 @@ main() {
   compose up --detach --no-deps --force-recreate caddy 2>&1 | hide
   install_certificate_check
   install_backup
+  install_health_report
 
   local failed=0
   check "backend" ai_sees_healthy http://api:8080/actuator/health || failed=1

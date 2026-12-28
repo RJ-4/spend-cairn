@@ -1,0 +1,9 @@
+# Starts the health report every 5 minutes.
+[Unit]
+Description=SpendCairn's health report, every 5 minutes
+
+[Timer]
+OnCalendar=*:0/5
+
+[Install]
+WantedBy=timers.target

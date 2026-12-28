@@ -55,6 +55,12 @@ class FakeAws:
         self.backup_tags = list(samples.TAGS)
         self.alarm_data = samples.alarm()
         self.alarm_tag_list = list(samples.TAGS)
+        self.server_alarm_data = samples.server_alarms()
+        # The tags of a server alarm that differ from the usual ones, by its name.
+        self.server_alarm_tags = {}
+        self.log_group_data = samples.log_group()
+        self.log_group_tag_dict = {"project": "spend-cairn"}
+        self.filter_list = [samples.metric_filter()]
 
     def servers(self):
         """Lists the servers.
@@ -440,10 +446,10 @@ class FakeAws:
         return self.backup_tags
 
     def alarm(self, name):
-        """Reads the alarm.
+        """Reads an alarm.
 
         Args:
-            name: Not used.
+            name: The alarm's name.
 
         Returns:
             The alarm, or None.
@@ -451,10 +457,43 @@ class FakeAws:
         Raises:
             Nothing.
         """
-        return self.alarm_data
+        if name == "spend-cairn-backup-missing":
+            return self.alarm_data
+        return self.server_alarm_data.get(name)
 
     def alarm_tags(self, arn):
-        """Reads the alarm's tags.
+        """Reads an alarm's tags.
+
+        Args:
+            arn: The alarm's ARN.
+
+        Returns:
+            The tags.
+
+        Raises:
+            Nothing.
+        """
+        name = arn.rsplit(":", 1)[1]
+        if name == "spend-cairn-backup-missing":
+            return self.alarm_tag_list
+        return self.server_alarm_tags.get(name, samples.TAGS)
+
+    def log_group(self, name):
+        """Reads the log group.
+
+        Args:
+            name: Not used.
+
+        Returns:
+            The group, or None.
+
+        Raises:
+            Nothing.
+        """
+        return self.log_group_data
+
+    def log_group_tags(self, arn):
+        """Reads the log group's tags.
 
         Args:
             arn: Not used.
@@ -465,7 +504,21 @@ class FakeAws:
         Raises:
             Nothing.
         """
-        return self.alarm_tag_list
+        return self.log_group_tag_dict
+
+    def metric_filters(self, group_name):
+        """Lists the log group's metric filters.
+
+        Args:
+            group_name: Not used.
+
+        Returns:
+            The filters.
+
+        Raises:
+            Nothing.
+        """
+        return self.filter_list
 
     def budget(self, name):
         """Reads the budget.
