@@ -40,7 +40,13 @@
       }
     },
     {
-      "Sid": "ReportOurBackups",
+      "Sid": "WriteOurLogs",
+      "Effect": "Allow",
+      "Action": ["logs:CreateLogStream", "logs:PutLogEvents"],
+      "Resource": "arn:aws:logs:ap-south-1:*:log-group:/spend-cairn/containers:*"
+    },
+    {
+      "Sid": "ReportOurBackupsAndHealth",
       "Effect": "Allow",
       "Action": "cloudwatch:PutMetricData",
       "Resource": "*",

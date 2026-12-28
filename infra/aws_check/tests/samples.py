@@ -371,8 +371,27 @@ def backup_lifecycle_rule():
     }
 
 
-def alarm():
-    """Makes the alarm for a missing backup.
+def alarm(
+    name="spend-cairn-backup-missing",
+    metric="BackupsStored",
+    statistic="Sum",
+    comparison="LessThanThreshold",
+    threshold=1.0,
+    period=3600,
+    periods=26,
+    missing="breaching",
+):
+    """Makes an alarm, by default the one for a missing backup.
+
+    Args:
+        name: The alarm's name.
+        metric: The number it watches.
+        statistic: How the number is summed up in a period.
+        comparison: When the result is bad.
+        threshold: What the result is compared with.
+        period: The seconds of one period.
+        periods: How many periods in a row must be bad.
+        missing: What a period without data means.
 
     Returns:
         A CloudWatch metric alarm.
@@ -381,20 +400,96 @@ def alarm():
         Nothing.
     """
     return {
-        "AlarmName": "spend-cairn-backup-missing",
-        "AlarmArn": f"arn:aws:cloudwatch:ap-south-1:{ACCOUNT_ID}:alarm:spend-cairn-backup-missing",
+        "AlarmName": name,
+        "AlarmArn": f"arn:aws:cloudwatch:ap-south-1:{ACCOUNT_ID}:alarm:{name}",
         "Namespace": "SpendCairn",
-        "MetricName": "BackupsStored",
+        "MetricName": metric,
         "Dimensions": [],
-        "Statistic": "Sum",
-        "ComparisonOperator": "LessThanThreshold",
-        "Threshold": 1.0,
-        "Period": 3600,
-        "EvaluationPeriods": 26,
-        "DatapointsToAlarm": 26,
-        "TreatMissingData": "breaching",
+        "Statistic": statistic,
+        "ComparisonOperator": comparison,
+        "Threshold": threshold,
+        "Period": period,
+        "EvaluationPeriods": periods,
+        "DatapointsToAlarm": periods,
+        "TreatMissingData": missing,
         "ActionsEnabled": True,
         "AlarmActions": [f"arn:aws:sns:ap-south-1:{ACCOUNT_ID}:spend-cairn-alerts"],
+    }
+
+
+def server_alarms():
+    """Makes the alarms for a server that is down, a full disk and repeated errors.
+
+    Returns:
+        A dict of each alarm's name and the alarm, as the guide creates them.
+
+    Raises:
+        Nothing.
+    """
+    made = [
+        alarm(
+            "spend-cairn-server-down",
+            "ServerHealthy",
+            period=300,
+            periods=3,
+        ),
+        alarm(
+            "spend-cairn-disk-full",
+            "DiskUsedPercent",
+            "Maximum",
+            "GreaterThanThreshold",
+            80.0,
+            300,
+            1,
+            "notBreaching",
+        ),
+        alarm(
+            "spend-cairn-errors",
+            "BackendErrors",
+            "Sum",
+            "GreaterThanOrEqualToThreshold",
+            5.0,
+            300,
+            1,
+            "notBreaching",
+        ),
+    ]
+    return {found["AlarmName"]: found for found in made}
+
+
+def log_group():
+    """Makes the log group of the containers.
+
+    Returns:
+        A CloudWatch log group.
+
+    Raises:
+        Nothing.
+    """
+    arn = f"arn:aws:logs:ap-south-1:{ACCOUNT_ID}:log-group:/spend-cairn/containers"
+    return {
+        "logGroupName": "/spend-cairn/containers",
+        "retentionInDays": 30,
+        "arn": f"{arn}:*",
+    }
+
+
+def metric_filter():
+    """Makes the filter that counts the backend's errors.
+
+    Returns:
+        A metric filter.
+
+    Raises:
+        Nothing.
+    """
+    return {
+        "filterName": "spend-cairn-errors",
+        "filterPattern": '"Z ERROR ["',
+        "logGroupName": "/spend-cairn/containers",
+        "metricTransformations": [
+            {"metricNamespace": "SpendCairn", "metricName": "BackendErrors", "metricValue": "1"}
+        ],
     }
 
 

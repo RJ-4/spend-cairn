@@ -1,0 +1,12 @@
+# Reports once how the server is doing. The timer of the same name starts it, and
+# start.sh installs both.
+[Unit]
+Description=Report SpendCairn's health to CloudWatch
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+# start.sh copies infra/report-health.sh here, so that a rollback to a commit
+# without it does not stop the reports.
+ExecStart=/usr/bin/bash /usr/local/lib/spend-cairn/report-health.sh

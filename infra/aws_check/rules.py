@@ -31,10 +31,34 @@ BUDGET_NAME = "spend-cairn-monthly"
 BUDGET_USD = 29
 ALERT_PERCENTAGES = (50, 80, 100)
 KEPT_BACKUP_DAYS = 7
-BACKUP_ALARM = "spend-cairn-backup-missing"
 ALERT_TOPIC = "spend-cairn-alerts"
+# The namespace of our own numbers in CloudWatch.
+NAMESPACE = "SpendCairn"
+BACKUP_ALARM = "spend-cairn-backup-missing"
 # The alarm sends its email when no backup was reported for this many hours.
 ALARM_HOURS = 26
+LOG_GROUP = "/spend-cairn/containers"
+KEPT_LOG_DAYS = 30
+# The filter that counts the backend's errors, and the line that it counts.
+ERROR_FILTER = "spend-cairn-errors"
+ERROR_PATTERN = '"Z ERROR ["'
+ERROR_METRIC = "BackendErrors"
+SERVER_ALARM = "spend-cairn-server-down"
+DISK_ALARM = "spend-cairn-disk-full"
+ERROR_ALARM = "spend-cairn-errors"
+# For each alarm: the number it watches, how it sums the number up, when that is
+# bad, the seconds of one period, how many periods in a row, and what no data means.
+SERVER_ALARMS = {
+    SERVER_ALARM: ("ServerHealthy", "Sum", "LessThanThreshold", 1, 300, 3, "breaching"),
+    DISK_ALARM: ("DiskUsedPercent", "Maximum", "GreaterThanThreshold", 80, 300, 1, "notBreaching"),
+    ERROR_ALARM: (ERROR_METRIC, "Sum", "GreaterThanOrEqualToThreshold", 5, 300, 1, "notBreaching"),
+}
+# What the problem calls each comparison.
+COMPARISONS = {
+    "LessThanThreshold": "lower than",
+    "GreaterThanThreshold": "greater than",
+    "GreaterThanOrEqualToThreshold": "at least",
+}
 
 
 class Missing(Exception):
@@ -419,36 +443,78 @@ def check_backup_alarm(aws, policies):
     alarm = aws.alarm(BACKUP_ALARM)
     if alarm is None:
         raise Missing(f"there is no alarm {BACKUP_ALARM}")
-    actions = alarm.get("AlarmActions", [])
+    expected = ("BackupsStored", "Sum", "LessThanThreshold", 1, 3600, ALARM_HOURS, "breaching")
+
+    return _alarm_problems(aws, alarm, expected)
+
+
+def check_logs(aws, policies):
+    """Checks where the containers' logs are kept, and that errors are counted (SEC-6).
+
+    Args:
+        aws: The AWS account to read.
+        policies: Not used.
+
+    Returns:
+        A list of problems.
+
+    Raises:
+        Missing: There is no log group with that name.
+        ClientError, BotoCoreError: AWS could not be read.
+    """
+    group = aws.log_group(LOG_GROUP)
+    if group is None:
+        raise Missing(f"there is no log group {LOG_GROUP}")
+    counted = [
+        (
+            found.get("filterName"),
+            found.get("filterPattern"),
+            [
+                (to.get("metricNamespace"), to.get("metricName"), to.get("metricValue"))
+                for to in found.get("metricTransformations", [])
+            ],
+        )
+        for found in aws.metric_filters(LOG_GROUP)
+    ]
 
     return _problems(
         (
-            alarm.get("Namespace") == "SpendCairn"
-            and alarm.get("MetricName") == "BackupsStored"
-            and not alarm.get("Dimensions"),
-            "it does not watch SpendCairn's BackupsStored without dimensions",
+            group.get("retentionInDays") == KEPT_LOG_DAYS,
+            f"the logs are not kept for exactly {KEPT_LOG_DAYS} days",
         ),
         (
-            alarm.get("Statistic") == "Sum"
-            and alarm.get("ComparisonOperator") == "LessThanThreshold"
-            and alarm.get("Threshold") == 1,
-            "the condition is not: Sum lower than 1",
+            counted == [(ERROR_FILTER, ERROR_PATTERN, [(NAMESPACE, ERROR_METRIC, "1")])],
+            f"its only metric filter is not {ERROR_FILTER}, which counts {ERROR_PATTERN} "
+            f"as 1 of {NAMESPACE}'s {ERROR_METRIC}",
         ),
         (
-            alarm.get("Period") == 3600
-            and alarm.get("EvaluationPeriods") == ALARM_HOURS
-            and alarm.get("DatapointsToAlarm", ALARM_HOURS) == ALARM_HOURS,
-            f"it is not {ALARM_HOURS} out of {ALARM_HOURS} periods of 1 hour",
+            aws.log_group_tags(group["arn"]).get(TAG_KEY) == TAG_VALUE,
+            "the log group does not have the tag",
         ),
-        (alarm.get("TreatMissingData") == "breaching", "missing data is not treated as bad"),
-        (
-            alarm.get("ActionsEnabled") is True
-            and len(actions) == 1
-            and actions[0].endswith(f":{ALERT_TOPIC}"),
-            f"its only action is not an email through {ALERT_TOPIC}, switched on",
-        ),
-        (_tagged(aws.alarm_tags(alarm["AlarmArn"])), "the alarm does not have the tag"),
     )
+
+
+def check_server_alarms(aws, policies):
+    """Checks the alarms for a server that is down, a full disk and repeated errors.
+
+    Args:
+        aws: The AWS account to read.
+        policies: Not used.
+
+    Returns:
+        A list of problems, each starting with the alarm's name.
+
+    Raises:
+        ClientError, BotoCoreError: AWS could not be read.
+    """
+    problems = []
+    for name, expected in SERVER_ALARMS.items():
+        alarm = aws.alarm(name)
+        if alarm is None:
+            problems.append(f"there is no alarm {name}")
+        else:
+            problems += [f"{name}: {found}" for found in _alarm_problems(aws, alarm, expected)]
+    return problems
 
 
 # The order of the setup guide, so that the first failure is the first thing to fix.
@@ -466,6 +532,8 @@ CHECKS = (
     ("GitHub's role for deployments", check_deploy_role),
     ("Backup bucket", check_backup_bucket),
     ("Backup alarm", check_backup_alarm),
+    ("Logs", check_logs),
+    ("Server alarms", check_server_alarms),
 )
 
 
@@ -507,6 +575,59 @@ def _github_role_problems(aws, policies, role_name, kind):
             f"GitHub's identity provider does not have the audience {AWS_AUDIENCE}",
         ),
         (_tagged(role.get("Tags")), "the role does not have the tag"),
+    )
+
+
+def _alarm_problems(aws, alarm, expected):
+    """Compares an alarm with what the guide says, and checks that it sends an email.
+
+    Args:
+        aws: The AWS account to read.
+        alarm: The alarm as CloudWatch describes it.
+        expected: The number it watches, the statistic, the comparison, the threshold,
+            the seconds of one period, the periods in a row and the treatment of
+            missing data.
+
+    Returns:
+        A list of problems.
+
+    Raises:
+        ClientError, BotoCoreError: AWS could not be read.
+    """
+    metric, statistic, comparison, threshold, seconds, periods, missing = expected
+    actions = alarm.get("AlarmActions", [])
+    length = "1 hour" if seconds == 3600 else f"{seconds // 60} minutes"
+
+    return _problems(
+        (
+            alarm.get("Namespace") == NAMESPACE
+            and alarm.get("MetricName") == metric
+            and not alarm.get("Dimensions"),
+            f"it does not watch {NAMESPACE}'s {metric} without dimensions",
+        ),
+        (
+            alarm.get("Statistic") == statistic
+            and alarm.get("ComparisonOperator") == comparison
+            and alarm.get("Threshold") == threshold,
+            f"the condition is not: {statistic} {COMPARISONS[comparison]} {threshold}",
+        ),
+        (
+            alarm.get("Period") == seconds
+            and alarm.get("EvaluationPeriods") == periods
+            and alarm.get("DatapointsToAlarm", periods) == periods,
+            f"it is not {periods} out of {periods} periods of {length}",
+        ),
+        (
+            alarm.get("TreatMissingData") == missing,
+            f"missing data is not treated as {'bad' if missing == 'breaching' else 'good'}",
+        ),
+        (
+            alarm.get("ActionsEnabled") is True
+            and len(actions) == 1
+            and actions[0].endswith(f":{ALERT_TOPIC}"),
+            f"its only action is not an email through {ALERT_TOPIC}, switched on",
+        ),
+        (_tagged(aws.alarm_tags(alarm["AlarmArn"])), "the alarm does not have the tag"),
     )
 
 

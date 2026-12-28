@@ -1,0 +1,44 @@
+# Sends what every container writes to CloudWatch, which keeps it for 30 days
+# (docs/decisions/0018-logs-and-server-alerts.md). Only start.sh adds this file to
+# compose.yaml, because only the server may write to the log group: CI and the
+# tests use compose.yaml alone. start.sh sets REGION and LOG_GROUP.
+#
+# The log group is created by hand (setup guide section 17). Docker also keeps a
+# copy on the server, so "docker logs" still works.
+
+x-options: &options
+  awslogs-region: ${REGION:?}
+  awslogs-group: ${LOG_GROUP:?}
+  # A slow or unreachable CloudWatch must not stop a program that writes a line.
+  # Lines can then be lost.
+  mode: non-blocking
+  max-buffer-size: 4m
+
+services:
+  caddy:
+    logging:
+      driver: awslogs
+      options:
+        <<: *options
+        awslogs-stream: caddy
+  api:
+    logging:
+      driver: awslogs
+      options:
+        <<: *options
+        awslogs-stream: api
+        # A line that starts with a time starts an entry, so that an error and its
+        # stack trace are one entry.
+        awslogs-multiline-pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T'
+  ai:
+    logging:
+      driver: awslogs
+      options:
+        <<: *options
+        awslogs-stream: ai
+  db:
+    logging:
+      driver: awslogs
+      options:
+        <<: *options
+        awslogs-stream: db
