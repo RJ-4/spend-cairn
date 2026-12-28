@@ -30,6 +30,7 @@ The pictures are made from the mockup. After changing the mockup, take them agai
 - **Expense list:** until Home, Analysis and Chat exist, it is the first screen, without bottom tabs, and "Log out" is in a menu behind the avatar. Days have no total, although the mockup shows one, because the server sends none. An empty result shows a short message with "Clear filters".
 - **Filters:** custom dates use the Material date range picker. The app works out no dates of a period, so the screen shows dates only for a custom range.
 - **Loading** is a spinner.
+- **Edit expense:** deleting, a failed delete with "Retry", an expense deleted elsewhere, loading and a load that failed have no picture. The amounts under the bill go under each other when they do not fit side by side, and a long category name goes below its label.
 - **Add expense:** the category is chosen in a bottom sheet of the 12 categories with their icons. Prepaid card, which the mockup does not draw, is a third row of the payment modes.
 
 ## Screens
