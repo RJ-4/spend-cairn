@@ -121,7 +121,7 @@ A short overview is below. Larger diagrams are in [architecture/](architecture/)
 | Layer | Choice |
 |---|---|
 | Android app | Kotlin, Jetpack Compose, Credential Manager (Google login), Retrofit and OkHttp |
-| Backend | Java 25 (LTS), Spring Boot 4.2 (free support until 31 December 2027), Spring Security 7, Spring Data JPA (Hibernate 7.4) with SQL for reports ([decision 0011](decisions/0011-jpa-for-database-access.md)), Flyway |
+| Backend | Java 25 (LTS), Spring Boot 4.2 (free support until 31 December 2027), Spring Security 7, Spring Data JPA (Hibernate 7.4) with SQL for reports, Lombok for the getters of entities and MapStruct for copies of many fields ([decision 0011](decisions/0011-jpa-for-database-access.md)), Flyway |
 | AI service | Python 3.13, FastAPI, LangGraph, `langchain-anthropic` |
 | AI model | `claude-haiku-5-5` at low effort, set by configuration |
 | Database | PostgreSQL 19, the same major version on your PC, in the pipeline and on the server |
@@ -155,7 +155,7 @@ Backend modules: `auth`, `user`, `expense`, `reporting`, `ai` (redaction, limits
 
 | Repository | Layers |
 |---|---|
-| `spend-cairn-api` | Controller, service, repository, each a package inside its module, except in `common` |
+| `spend-cairn-api` | Controller, service, repository, each a package inside its module, except in `common`. The data they pass is in `entity` (database), `dto` (API), `enums` and `model` (between layers). |
 | `spend-cairn-android` | Compose screen, ViewModel, repository, Retrofit API |
 | `spend-cairn-ai` | Route, service or LangGraph graph, client for Claude or the backend |
 
