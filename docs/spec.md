@@ -144,7 +144,7 @@ An expense date cannot be in the future **[A]**.
 
 | ID | Requirement | Release |
 |---|---|---|
-| HOME-1 | Opens on the current month. The user can choose a week, month, calendar year or single date, and move to the previous or next one **[New: previous and next]**. | R1 |
+| HOME-1 | Opens on the current month. The user can choose the current or previous week, month or calendar year, or a custom date range, and move back and forward by one week, month or year, but not into the future. A custom range has no previous or next **[New: previous and next]**. | R1 |
 | HOME-2 | "My expenses" is the main number. "Total paid" and "Pending back" for the period appear below it in smaller text. | R1 |
 | HOME-3 | One switch changes the main number and all widgets between "My expenses" and "Total paid". | R1 |
 | HOME-4 | Category widgets show the amount per category, largest first. Categories with no expenses are hidden **[New]**. | R1 |

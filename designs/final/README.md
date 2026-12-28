@@ -27,7 +27,9 @@ The pictures are made from the mockup. After changing the mockup, take them agai
 - **Shapes:** controls have 8 dp corners. Only stones, avatars, category icons and the add button are pebble-shaped.
 - **Amounts:** Indian grouping, paise hidden when zero. In the largest amounts, paise are smaller.
 - **Stones:** on Home there is one stone per category, largest at the bottom. Width follows the square root of the amount, so small categories stay visible. `TONE` in `screens.js` gives each category its stone colour. Insurance is not in it: the app gives it the second tone (`s2`), with a shield icon.
-- **Expense list:** until Home, Analysis and Chat exist, it is the first screen, without bottom tabs, and "Log out" is in a menu behind the avatar. The total on each day's header is the server's. An empty result shows a short message, with "Clear filters" unless the list already shows the current month and all categories.
+- **Bottom bar:** until Analysis and Chat exist, it has only Home, + and Expenses, and the app opens on Home. Until Profile exists, "Log out" is in a menu behind the avatar.
+- **Home:** a tap on the period opens a sheet with the current and previous week, month and year, and a custom date range. The arrows step further back, and a custom range has none. A row of the pile is 48 dp high, so that it can be tapped.
+- **Expense list:** the total on each day's header is the server's. An empty result shows a short message, with "Clear filters" unless the list already shows the current month and all categories.
 - **Filters:** custom dates use the Material date range picker. The app works out no dates of a period, so the screen shows dates only for a custom range.
 - **Loading** is a spinner.
 - **Edit expense:** deleting, a failed delete with "Retry", an expense deleted elsewhere, loading and a load that failed have no picture. The amounts under the bill go under each other when they do not fit side by side, and a long category name goes below its label.
@@ -72,7 +74,6 @@ The pictures are made from the mockup. After changing the mockup, take them agai
 
 Decide these when building the screen they belong to:
 
-- Choosing the period on Home
 - "No earlier data" in the comparison
 - The full privacy notice
 - Changing the display name
