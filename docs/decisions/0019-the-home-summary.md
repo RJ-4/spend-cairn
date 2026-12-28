@@ -17,4 +17,4 @@
 
 **What follows:**
 - The list got no `back`. To show a category of a period that the list cannot name, the app gives it the summary's `from` and `to` as a custom range.
-- `back` is counted from the server's today. So after midnight, a tap on an arrow of the app first loads the shown period again.
+- `back` is counted from the server's today. So after midnight, a tap on an arrow of the app first loads the same choice again, which may now be other days.
