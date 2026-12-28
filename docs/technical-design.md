@@ -483,6 +483,8 @@ Refusals are as for the list, also for a `back` that is wrong or sent twice.
 
 The list has no `back`. To open it for a period that it cannot name, the app asks with `period=CUSTOM` and the summary's `from` and `to`.
 
+The reasons for one answer with both views, and for `back`, are in [decision 0019](decisions/0019-the-home-summary.md).
+
 **Behaviour to note**
 - **Adding:** the app creates the expense ID, so a double tap or a retry creates one expense. A retry with other values is refused, so that a correction is not lost without a word.
 - **App version:** an app below the server's minimum is told to update and can do nothing else (APP-2).
@@ -687,10 +689,10 @@ Text in expenses could try to give the AI instructions. The protection does not 
 **Structure:** each screen has a Compose UI and a ViewModel that holds its state. ViewModels get data from repositories, which call the API. There is no local database.
 
 - Every save, edit or delete makes the home, list and analysis data reload. So does one whose outcome is unknown, such as after a lost answer. A started save, edit or delete is finished even if its screen closes.
-- The list also loads again when the app comes back on another day in India. A newer request cancels the older one, so a late answer never replaces a newer one. An expense that a later page sends again is shown once. After a change, the list starts again from the first page.
+- Home and the list also load again when the app comes back on another day in India. In both, a newer request cancels the older one, so a late answer never replaces a newer one. An expense that a later page sends again is shown once. After a change, the list starts again from the first page.
 - Home, the list and the expense form are switched by a plain state, without a navigation library. A tap on a stone on Home gives the list its filter.
-- Home asks the server for one summary with both views, so that the switch needs no new request. The app sorts, adds up and dates nothing on Home.
-- What the signed-in screens hold is dropped when the user is no longer in. Typed text that must survive the end of the process is in saved state that the session holds, which logout empties. The repository reports an ended session, a new privacy notice and a too old app, so those screens do nothing about them.
+- Home asks the server for one summary with both views, so that the switch needs no new request. The app sorts, adds up and dates nothing on Home. An arrow tapped on a new day only loads the period again, because `back` is counted from today.
+- What the signed-in screens hold is dropped when the user is no longer in. Typed text and the chosen tab, which must survive the end of the process, are in saved state that the session holds, which logout empties. The repository reports an ended session, a new privacy notice and a too old app, so those screens do nothing about them.
 - The expense form makes one ID and keeps it with what was typed (EXP-10). If the server says the ID is stored with other values, the app saves the typed values as an edit ([decision 0013](decisions/0013-retry-with-changed-values.md)). The form cannot be closed while it saves. "My expense" in the form is a preview worked out on the phone, and the server's values are what is stored.
 - A tap on a list row opens the same form. On a stored expense the amount paid does not follow the bill. A save sends the version and only the changed fields, and the category only when the user changed it. Deleting an expense that is already gone is no error.
 - An edit whose answer was lost may be stored. On `EXPENSE_CHANGED` the app reads the expense. If it already has every value that the form would save, nothing is left to do and the form closes. If exactly one edit happened since the version of the form, and it holds the values of an earlier try, the later changes are saved on top of it. Otherwise the expense was changed elsewhere: the app says that the changes are not saved and shows the latest version (EXP-7).

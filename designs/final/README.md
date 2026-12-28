@@ -28,7 +28,7 @@ The pictures are made from the mockup. After changing the mockup, take them agai
 - **Amounts:** Indian grouping, paise hidden when zero. In the largest amounts, paise are smaller.
 - **Stones:** on Home there is one stone per category, largest at the bottom. Width follows the square root of the amount, so small categories stay visible. `TONE` in `screens.js` gives each category its stone colour. Insurance is not in it: the app gives it the second tone (`s2`), with a shield icon.
 - **Bottom bar:** until Analysis and Chat exist, it has only Home, + and Expenses, and the app opens on Home. Until Profile exists, "Log out" is in a menu behind the avatar.
-- **Home:** a tap on the period opens a sheet with the current and previous week, month and year, and a custom date range. The arrows step further back, and a custom range has none. A row of the pile is 48 dp high, so that it can be tapped.
+- **Home:** a tap on the period opens a sheet with the current and previous week, month and year, and a custom date range. The arrows step further back, and a custom range has none. A row of the pile is at least 48 dp high, so that it can be tapped. With many categories, the largest stone at the bottom is below the fold until the user scrolls. An empty period says "No expenses in this period"; the picture `empty.png` shows a single day.
 - **Expense list:** the total on each day's header is the server's. An empty result shows a short message, with "Clear filters" unless the list already shows the current month and all categories.
 - **Filters:** custom dates use the Material date range picker. The app works out no dates of a period, so the screen shows dates only for a custom range.
 - **Loading** is a spinner.
