@@ -113,7 +113,7 @@ const FORM = {
   plain: { title: 'Edit expense', edit: 1, bill: '2,000', desc: 'Fuel filled in car 1499', day: 1, mode: 'Credit card', c: 'fue' },
   edit: { title: 'Edit expense', edit: 1, open: 1, bill: '3,000', paid: '3,000', back: '2,000', mine: '1,000', desc: 'Dinner with college friends', day: 2, date: '21 Dec', mode: 'Credit card', c: 'din', notes: 'Three of us. I paid by card.' },
   less: { title: 'Edit expense', edit: 1, open: 1, bill: '2,000', paid: '1,800', back: '0', mine: '1,800', desc: 'Winter jacket', day: 2, date: '19 Dec', mode: 'Credit card', c: 'sho' },
-  err: { title: 'Add expense', open: 1, bill: '500', paid: '600', back: '0', desc: 'Cricket bat', day: 0, mode: 'UPI', err: 'Amount paid cannot be more than the bill amount, ₹500.' },
+  err: { title: 'Add expense', open: 1, bill: '500', paid: '500', back: '600', desc: 'Cricket bat', day: 0, mode: 'UPI', err: 'Expected back cannot be more than the amount paid, ₹500.' },
   off: { title: 'Add expense', bill: '180', desc: 'Auto to the station', day: 0, mode: 'UPI', off: 1 },
 };
 const OFFLINE = ['Not saved. There is no connection.', 'What you typed stays here while the app is open.'];

@@ -234,7 +234,7 @@ CREATE TABLE expense (
   CHECK (bill_amount = round(bill_amount, 2) AND paid_amount = round(paid_amount, 2)
     AND expected_back_amount = round(expected_back_amount, 2)),
   CHECK (bill_amount > 0 AND bill_amount <= 100000000),
-  CHECK (paid_amount BETWEEN 0 AND bill_amount),
+  CONSTRAINT expense_paid_range CHECK (paid_amount BETWEEN 0 AND 100000000),
   CHECK (expected_back_amount BETWEEN 0 AND paid_amount),
   CHECK ((expected_back_amount > 0) = (repayment_status IS NOT NULL))
 );
@@ -379,7 +379,7 @@ A rollback to an earlier backend also brings back its notice. Users who accepted
 | `notes` | At most 1,000 characters. Blank notes are stored as none. | None |
 | `paymentMode` | `UPI`, `CASH`, `NETBANKING`, `CREDIT_CARD`, `DEBIT_CARD`, `PREPAID_CARD` or `WALLET_GIFT_CARD` | Refused |
 | `billAmount` | More than 0 and at most 100000000 | Refused |
-| `paidAmount` | From 0 to `billAmount` | `billAmount` |
+| `paidAmount` | From 0 to 100000000. It may be more than `billAmount` (MON-2). | `billAmount` |
 | `expectedBackAmount` | From 0 to `paidAmount` | 0 |
 | `repaymentStatus` | `PENDING`, `RECEIVED` or `NOT_COMING_BACK`. Refused when expected back is 0. | `PENDING` if expected back is more than 0, otherwise none |
 | `category` | `GROCERIES`, `DINING`, `BILLS_RECHARGES`, `FUEL_TRANSPORT`, `SHOPPING`, `ENTERTAINMENT`, `HEALTH`, `INSURANCE`, `EDUCATION`, `TRAVEL`, `OTHER_HOUSEHOLD`, `TAX_PAYMENTS` or `OTHER`. A sent one is stored with source `USER`. | `OTHER`, with source `DEFAULT` |
@@ -424,7 +424,7 @@ A `PATCH` is checked in this order, and the first failure is the answer. A body 
 1. **The expense is looked up,** before anything in the body is checked. So an `id` with no expense of this user gives the 404 above, whatever fields the body holds.
 2. **A `version` that is missing or not a JSON integer:** 400 `INVALID_EXPENSE`, with `errors.version`.
 3. **A `version` that is not the stored one:** 409 `EXPENSE_CHANGED`, and nothing changes (EXP-7). The app then gets the latest with `GET`.
-4. **The rules,** on the expense as it would be after the edit: sent values over stored ones. A refusal is 400 `INVALID_EXPENSE`, with `errors` named as the request's fields. For example, a `billAmount` below the stored paid amount gives `errors.paidAmount`.
+4. **The rules,** on the expense as it would be after the edit: sent values over stored ones. A refusal is 400 `INVALID_EXPENSE`, with `errors` named as the request's fields. For example, a `paidAmount` below the stored amount expected back gives `errors.expectedBackAmount`.
 
 - **Amounts:** changing `billAmount` does not change `paidAmount`. `myExpenseAmount` and `pendingBackAmount` come from the database's generated columns, as when adding.
 - **Repayment status (MON-4):** if expected back ends up 0, the status is removed, and a sent `repaymentStatus` is refused. If it ends up more than 0 and there is no status, the status becomes `PENDING`. Otherwise the stored status is kept, unless one is sent.
@@ -803,7 +803,7 @@ Both are workflows that you start with GitHub's "Run workflow" button. Only peop
 2. **Choose the versions:** a pull request in `spend-cairn` puts the new version into the Compose file.
 3. **Deploy,** in `spend-cairn`: the server pulls the image versions named in the Compose file on `main`, runs database migrations and restarts. Expect a short interruption. Pressing the button is your approval, so there is no second approval step. When every check passes, the workflow tags the commit, starting at `v0.1.0` and raising the last number.
 
-The Compose file names exact image versions, so a tag of `spend-cairn` records which backend, AI service and settings ran together. **To roll back,** run Deploy with an earlier tag, which restores all three, as long as ECR still has those images. If one is gone, the deployment stops before anything changes. The database is not rolled back. Each migration must therefore also work with the previous version of the backend. Other household is the accepted exception: an older backend does not handle expenses of that category ([decision 0020](decisions/0020-rename-rent-and-home.md)). Data can still be newer than an older backend. One from before the Education category leaves Education expenses out of the list without an error, and a day with only such expenses is missing, but the totals still count them. Opening or editing one fails, and filtering by Education gives 400. Home still works. Nothing is lost: the newer backend shows them again.
+The Compose file names exact image versions, so a tag of `spend-cairn` records which backend, AI service and settings ran together. **To roll back,** run Deploy with an earlier tag, which restores all three, as long as ECR still has those images. If one is gone, the deployment stops before anything changes. The database is not rolled back. Each migration must therefore also work with the previous version of the backend. Other household is the accepted exception: an older backend does not handle expenses of that category ([decision 0020](decisions/0020-rename-rent-and-home.md)). Data can still be newer than an older backend. One from before the Education category leaves Education expenses out of the list without an error, and a day with only such expenses is missing, but the totals still count them. Opening or editing one fails, and filtering by Education gives 400. Home still works. Nothing is lost: the newer backend shows them again. A backend from before an amount paid could be above the bill refuses to edit such an expense, unless the bill is raised to the amount paid ([decision 0021](decisions/0021-paid-above-the-bill.md)).
 
 `infra/deploy.sh` does the work on the server: it checks that the commit is on `main`, checks it out, runs `start.sh`, and measures how long the backend did not answer. A failed deployment gets no tag, and there is no automatic rollback.
 

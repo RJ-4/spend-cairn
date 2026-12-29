@@ -45,9 +45,9 @@ The pictures are made from the mockup. After changing the mockup, take them agai
 | `empty` | Home, empty period | |
 | `list` | Expense list | "of ₹3,000" appears only when it differs from the user's own expense |
 | `filter` | Period and category filter | |
-| `add` | Add expense | Paid less, shared, category and notes are collapsed |
+| `add` | Add expense | Amount paid, sharing, category and notes are collapsed |
 | `plain` | Edit expense, not shared | Most expenses look like this |
-| `edit` | Edit expense, with a shared cost | The strip under the amount appears when an expense is shared or discounted, when it has notes, or when the user opens it |
+| `edit` | Edit expense, with a shared cost | The strip under the amount appears when an expense is shared, when the amount paid differs from the bill, when it has notes, or when the user opens it |
 | `less` | Edit expense, paid less than the bill | Nothing is expected back, so there is no repayment choice |
 | `err` | Invalid amount | The message sits under the amount it is about |
 | `off` | No connection while saving | What was typed stays, and Save becomes Retry |

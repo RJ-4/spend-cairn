@@ -56,14 +56,14 @@ function form(f) {
   return `${head(f.title, f.edit ? ib('trash') : '', f.edit ? 'back' : 'close')}
   <div class="scroll pad">
     <div class="amt"><label>Bill amount</label><div><span class="cur">₹</span>${f.bill}${f.edit || f.err ? '' : '<i class="caret"></i>'}</div></div>
-    ${f.open ? `<div class="strip">${cell('Amount paid', '₹' + f.paid, f.err ? 'bad' : '')}${cell('Expected back', '₹' + f.back)}${f.err ? '' : cell('My expense', '₹' + f.mine, 'res')}</div>` : ''}
+    ${f.open ? `<div class="strip">${cell('Amount paid', '₹' + f.paid)}${cell('Expected back', '₹' + f.back, f.err ? 'bad' : '')}${f.err ? '' : cell('My expense', '₹' + f.mine, 'res')}</div>` : ''}
     ${f.err ? `<p class="er">${ic('warn', 18)}<span>${f.err}</span></p>` : ''}
     ${shared ? `<label class="lbl">Has it come back?</label>${seg(['Pending', 'Received', 'Not coming back'], 0, '1fr 1fr 1.35fr')}` : ''}
     ${fld('Description', f.desc)}
     <label class="lbl">Date</label>${seg(['Today', 'Yesterday', f.date || 'Other date'], f.day, '1fr 1fr 1.2fr', { 2: 'calendar' })}
     <label class="lbl">Payment mode</label>${seg(MODES.map(m => m.replace('/', '/<wbr>')), MODES.indexOf(f.mode), 'repeat(3,1fr)')}
     ${f.open || f.edit ? `<div class="fld pick"><label>Category</label><div>${f.c ? badge(f.c) + CAT[f.c] : 'Not chosen'}${ic('down', 18)}</div></div>` : ''}
-    ${f.open ? fld('Notes', f.notes || '<span class="ph0">Add a note</span>') : `<div class="mr">${ic('plus', 20)}${f.edit ? 'Paid less, shared it or notes' : 'Paid less, shared it, category or notes'}</div>`}
+    ${f.open ? fld('Notes', f.notes || '<span class="ph0">Add a note</span>') : `<div class="mr">${ic('plus', 20)}${f.edit ? 'Amount paid, sharing or notes' : 'Amount paid, sharing, category or notes'}</div>`}
   </div>
   ${f.off ? `<div class="toast">${ic('offline')}<div><b>${OFFLINE[0]}</b>${OFFLINE[1]}</div></div>` : ''}
   <div class="foot">${btn(f.off ? 'Retry' : f.edit ? 'Save changes' : 'Save expense')}</div>`;

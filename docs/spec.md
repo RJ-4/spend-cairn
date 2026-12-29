@@ -70,7 +70,7 @@ None of these block the plan.
 | ID | Requirement | Release |
 |---|---|---|
 | MON-1 | **Bill amount** is required and more than ₹0. | R1 |
-| MON-2 | **Amount paid** defaults to the bill amount. It is from ₹0 up to the bill amount **[A]**. | R1 |
+| MON-2 | **Amount paid** defaults to the bill amount. It is from ₹0 up to the largest amount of MON-8. It may be more than the bill amount, for example when a card adds a surcharge **[New]**. | R1 |
 | MON-3 | **Expected back** defaults to ₹0. It is from ₹0 up to the amount paid **[A]**. | R1 |
 | MON-4 | **Repayment status** exists only when expected back is more than ₹0. It is Pending (default), Received or Not coming back. Setting expected back to ₹0 removes the status **[New]**. | R1 |
 | MON-5 | **My expense** = amount paid − expected back. If the status is Not coming back, my expense = amount paid. | R1 |
@@ -91,7 +91,7 @@ None of these block the plan.
 | 5 | ₹200 cashback balance used | ₹2,000 | ₹1,800 | ₹0 | none | ₹1,800 | ₹0 |
 | 6 | ₹1,000 gift card bought for ₹900 | ₹1,000 | ₹900 | ₹0 | none | ₹900 | ₹0 |
 | 7 | ₹600 of that gift card used | ₹600 | ₹0 | ₹0 | none | ₹0 | ₹0 |
-| 8 | Paid more than the bill | ₹500 | ₹600 | ₹0 | none | Rejected | |
+| 8 | Paid more than the bill | ₹500 | ₹600 | ₹0 | none | ₹600 | ₹0 |
 | 9 | Expected back more than paid | ₹2,000 | ₹1,800 | ₹2,000 | Pending | Rejected | |
 
 ### 3.3 Dates and periods
