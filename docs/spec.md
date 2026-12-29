@@ -168,7 +168,7 @@ An expense date cannot be in the future **[A]**.
 
 ### 4.5 Categories and AI categorization
 
-Fixed categories: Groceries, Dining, Bills & recharges, Fuel & transport, Shopping, Entertainment, Health, Insurance, Education, Travel, Rent & home, Tax payments, Other.
+Fixed categories: Groceries, Dining, Bills & recharges, Fuel & transport, Shopping, Entertainment, Health, Insurance, Education, Travel, Other household, Tax payments, Other. Rent, maintenance, household help and similar belong in Other household.
 
 | ID | Requirement | Release |
 |---|---|---|

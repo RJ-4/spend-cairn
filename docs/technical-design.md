@@ -382,7 +382,7 @@ A rollback to an earlier backend also brings back its notice. Users who accepted
 | `paidAmount` | From 0 to `billAmount` | `billAmount` |
 | `expectedBackAmount` | From 0 to `paidAmount` | 0 |
 | `repaymentStatus` | `PENDING`, `RECEIVED` or `NOT_COMING_BACK`. Refused when expected back is 0. | `PENDING` if expected back is more than 0, otherwise none |
-| `category` | `GROCERIES`, `DINING`, `BILLS_RECHARGES`, `FUEL_TRANSPORT`, `SHOPPING`, `ENTERTAINMENT`, `HEALTH`, `INSURANCE`, `EDUCATION`, `TRAVEL`, `RENT_HOME`, `TAX_PAYMENTS` or `OTHER`. A sent one is stored with source `USER`. | `OTHER`, with source `DEFAULT` |
+| `category` | `GROCERIES`, `DINING`, `BILLS_RECHARGES`, `FUEL_TRANSPORT`, `SHOPPING`, `ENTERTAINMENT`, `HEALTH`, `INSURANCE`, `EDUCATION`, `TRAVEL`, `OTHER_HOUSEHOLD`, `TAX_PAYMENTS` or `OTHER`. A sent one is stored with source `USER`. | `OTHER`, with source `DEFAULT` |
 
 - **Amounts** are JSON strings only: digits with at most 2 decimals, such as `"500"` or `"500.50"`. A JSON number, a sign, an exponent or a third decimal is refused.
 - **Characters** are counted as PostgreSQL counts them (code points). A NUL character or half of a surrogate pair is refused, because neither can be stored as sent. Notes are not trimmed.
@@ -490,6 +490,7 @@ The reasons for one answer with both views, and for `back`, are in [decision 001
 - **App version:** an app below the server's minimum is told to update and can do nothing else (APP-2).
 - **Compatibility:** fields can be added, but not renamed or removed while an older app version is allowed. The app ignores fields it does not know.
 - **A new category:** an app from before `EDUCATION` cannot read an answer that names it, so every phone of a user who uses it needs the new app. Deploy the backend before installing that app, because an older backend refuses the value.
+- **A renamed category:** `RENT_HOME` is now `OTHER_HOUSEHOLD`, and a migration moves the existing expenses. An older app cannot read an answer that names the new value, and the server refuses the old one. A rollback to the previous backend no longer handles this category. So deploy the backend and install the new app right after ([decision 0020](decisions/0020-rename-rent-and-home.md)).
 - **Removed periods:** the server no longer accepts `TODAY`, `LAST_12_MONTHS`, `CURRENT_FINANCIAL_YEAR` or `LAST_FINANCIAL_YEAR`, so an older app that asks for one gets 400 `INVALID_REQUEST`. A backend from before `PREVIOUS_MONTH` refuses that value the same way. So deploy the backend and then install the new app.
 
 ---
@@ -802,7 +803,7 @@ Both are workflows that you start with GitHub's "Run workflow" button. Only peop
 2. **Choose the versions:** a pull request in `spend-cairn` puts the new version into the Compose file.
 3. **Deploy,** in `spend-cairn`: the server pulls the image versions named in the Compose file on `main`, runs database migrations and restarts. Expect a short interruption. Pressing the button is your approval, so there is no second approval step. When every check passes, the workflow tags the commit, starting at `v0.1.0` and raising the last number.
 
-The Compose file names exact image versions, so a tag of `spend-cairn` records which backend, AI service and settings ran together. **To roll back,** run Deploy with an earlier tag, which restores all three, as long as ECR still has those images. If one is gone, the deployment stops before anything changes. The database is not rolled back. Each migration must therefore also work with the previous version of the backend. Data can still be newer than an older backend. One from before the Education category leaves Education expenses out of the list without an error, and a day with only such expenses is missing, but the totals still count them. Opening or editing one fails, and filtering by Education gives 400. Home still works. Nothing is lost: the newer backend shows them again.
+The Compose file names exact image versions, so a tag of `spend-cairn` records which backend, AI service and settings ran together. **To roll back,** run Deploy with an earlier tag, which restores all three, as long as ECR still has those images. If one is gone, the deployment stops before anything changes. The database is not rolled back. Each migration must therefore also work with the previous version of the backend. Other household is the accepted exception: an older backend does not handle expenses of that category ([decision 0020](decisions/0020-rename-rent-and-home.md)). Data can still be newer than an older backend. One from before the Education category leaves Education expenses out of the list without an error, and a day with only such expenses is missing, but the totals still count them. Opening or editing one fails, and filtering by Education gives 400. Home still works. Nothing is lost: the newer backend shows them again.
 
 `infra/deploy.sh` does the work on the server: it checks that the commit is on `main`, checks it out, runs `start.sh`, and measures how long the backend did not answer. A failed deployment gets no tag, and there is no automatic rollback.
 
