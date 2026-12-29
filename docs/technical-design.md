@@ -441,7 +441,7 @@ A `PATCH` is checked in this order, and the first failure is the answer. A body 
 
 | Parameter | Rule | If not sent |
 |---|---|---|
-| `period` | `TODAY`, `WEEK`, `CURRENT_MONTH`, `CURRENT_YEAR`, `LAST_YEAR`, `LAST_12_MONTHS`, `CURRENT_FINANCIAL_YEAR`, `LAST_FINANCIAL_YEAR` or `CUSTOM`, as in spec section 3.3 | `CURRENT_MONTH` |
+| `period` | `CURRENT_MONTH`, `PREVIOUS_MONTH`, `CURRENT_YEAR`, `LAST_YEAR` (the app's "Previous year"), `CUSTOM`, or `WEEK` for Home, as in spec section 3.3 | `CURRENT_MONTH` |
 | `from`, `to` | `yyyy-MM-dd`, both included, `from` not after `to`. Both are required with `CUSTOM` and refused otherwise. | |
 | `category` | A category code. It can be repeated, and then any of them matches. | All categories |
 | `cursor` | The `nextCursor` of the previous answer | The first page |
@@ -489,6 +489,7 @@ The reasons for one answer with both views, and for `back`, are in [decision 001
 - **Adding:** the app creates the expense ID, so a double tap or a retry creates one expense. A retry with other values is refused, so that a correction is not lost without a word.
 - **App version:** an app below the server's minimum is told to update and can do nothing else (APP-2).
 - **Compatibility:** fields can be added, but not renamed or removed while an older app version is allowed. The app ignores fields it does not know.
+- **Removed periods:** the server no longer accepts `TODAY`, `LAST_12_MONTHS`, `CURRENT_FINANCIAL_YEAR` or `LAST_FINANCIAL_YEAR`, so an older app that asks for one gets 400 `INVALID_REQUEST`. A backend from before `PREVIOUS_MONTH` refuses that value the same way. So deploy the backend and then install the new app.
 
 ---
 
@@ -832,7 +833,7 @@ There is no permanent test server. Development and tests run on your PC and in t
 |---|---|
 | Money rules (spec 3.2) | Tests against a real PostgreSQL, through the API |
 | Matching totals (MON-10) | Random expenses, then compare home, list, analysis and chat tools with a separate simple calculation |
-| Periods | Fixed dates: month ends, 29 February, 31 March and 1 April, and midnight in India |
+| Periods | Fixed dates: month ends, 29 February, the turn of the year, and midnight in India |
 | Data separation | Two users and every endpoint. Row security is also tested with the application's filter removed. |
 | Login | Wrong app, expired, reused and altered tokens. Two sign-ups at once for the tenth place. |
 | Admin privacy (ADM-3) | Check admin responses against an approved list of fields |
