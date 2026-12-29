@@ -202,6 +202,7 @@ The repositories are public, so all proof uses made-up data and contains no secr
 - [ ] **3.11 Other household** (`api`, `android`, `shared`) CAT-1: [160](https://github.com/RJ-4/spend-cairn/issues/160)
   - Build: "Rent & home" is renamed "Other household", and its value `RENT_HOME` becomes `OTHER_HOUSEHOLD`. A migration moves the existing expenses. The icon, colour and position stay. Added at the owner's request ([decision 0020](decisions/0020-rename-rent-and-home.md)).
   - Proof: tests that the migration moves a stored expense, that the backend stores and returns the new value and refuses the old one, and UI tests that the app shows the new name. Screenshots in light and dark mode.
+  - Built in [api#27](https://github.com/RJ-4/spend-cairn-api/pull/27), [android#26](https://github.com/RJ-4/spend-cairn-android/pull/26), [shared#162](https://github.com/RJ-4/spend-cairn/pull/162). The proof on the phone is still to do.
 
 **Phase check:** the owner enters the 7 valid cases of spec section 3.2 on their phone and compares each result with the table. Done on 29 December 2026.
 
