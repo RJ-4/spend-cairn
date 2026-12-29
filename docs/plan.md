@@ -206,6 +206,7 @@ The repositories are public, so all proof uses made-up data and contains no secr
 - [ ] **3.12 Paid above the bill** (`api`, `android`, `shared`) MON-2: [161](https://github.com/RJ-4/spend-cairn/issues/161)
   - Build: the amount paid may be more than the bill amount, up to ₹10,00,00,000, because a card can add a surcharge. Expected back stays up to the amount paid. A migration changes the database's constraint. Added at the owner's request ([decision 0021](decisions/0021-paid-above-the-bill.md)).
   - Proof: case 8 of spec section 3.2 is accepted through the API, the largest amount is accepted and a larger one refused, and expected back above the amount paid is still refused. UI tests that the app saves such an expense. Screenshots in light and dark mode.
+  - Built in [api#28](https://github.com/RJ-4/spend-cairn-api/pull/28), [android#27](https://github.com/RJ-4/spend-cairn-android/pull/27), [shared#163](https://github.com/RJ-4/spend-cairn/pull/163). The proof on the phone is still to do.
 
 **Phase check:** the owner enters the 7 valid cases of spec section 3.2 on their phone and compares each result with the table. Done on 29 December 2026.
 
