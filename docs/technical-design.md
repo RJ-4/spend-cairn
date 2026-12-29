@@ -244,7 +244,7 @@ CREATE INDEX ON expense (created_at) WHERE category_source = 'PENDING';
 
 Amounts are exact decimals in rupees, and the column names do not name a currency. The type is `numeric` without a fixed scale, because a scale would round a third decimal instead of refusing it ([decision 0008](decisions/0008-money-as-exact-decimals.md)).
 
-`CHECK` constraints also limit every text code to its allowed values. They are left out here for brevity.
+`CHECK` constraints also limit every text code to its allowed values. They are left out here for brevity. So a new value, such as a new category, needs a new migration. For a category it changes two constraints, those of `category` and `ai_category`.
 
 | Other table | Purpose |
 |---|---|
@@ -382,7 +382,7 @@ A rollback to an earlier backend also brings back its notice. Users who accepted
 | `paidAmount` | From 0 to `billAmount` | `billAmount` |
 | `expectedBackAmount` | From 0 to `paidAmount` | 0 |
 | `repaymentStatus` | `PENDING`, `RECEIVED` or `NOT_COMING_BACK`. Refused when expected back is 0. | `PENDING` if expected back is more than 0, otherwise none |
-| `category` | `GROCERIES`, `DINING`, `BILLS_RECHARGES`, `FUEL_TRANSPORT`, `SHOPPING`, `ENTERTAINMENT`, `HEALTH`, `INSURANCE`, `TRAVEL`, `RENT_HOME`, `TAX_PAYMENTS` or `OTHER`. A sent one is stored with source `USER`. | `OTHER`, with source `DEFAULT` |
+| `category` | `GROCERIES`, `DINING`, `BILLS_RECHARGES`, `FUEL_TRANSPORT`, `SHOPPING`, `ENTERTAINMENT`, `HEALTH`, `INSURANCE`, `EDUCATION`, `TRAVEL`, `RENT_HOME`, `TAX_PAYMENTS` or `OTHER`. A sent one is stored with source `USER`. | `OTHER`, with source `DEFAULT` |
 
 - **Amounts** are JSON strings only: digits with at most 2 decimals, such as `"500"` or `"500.50"`. A JSON number, a sign, an exponent or a third decimal is refused.
 - **Characters** are counted as PostgreSQL counts them (code points). A NUL character or half of a surrogate pair is refused, because neither can be stored as sent. Notes are not trimmed.
@@ -489,6 +489,7 @@ The reasons for one answer with both views, and for `back`, are in [decision 001
 - **Adding:** the app creates the expense ID, so a double tap or a retry creates one expense. A retry with other values is refused, so that a correction is not lost without a word.
 - **App version:** an app below the server's minimum is told to update and can do nothing else (APP-2).
 - **Compatibility:** fields can be added, but not renamed or removed while an older app version is allowed. The app ignores fields it does not know.
+- **A new category:** an app from before `EDUCATION` cannot read an answer that names it, so every phone of a user who uses it needs the new app. Deploy the backend before installing that app, because an older backend refuses the value.
 - **Removed periods:** the server no longer accepts `TODAY`, `LAST_12_MONTHS`, `CURRENT_FINANCIAL_YEAR` or `LAST_FINANCIAL_YEAR`, so an older app that asks for one gets 400 `INVALID_REQUEST`. A backend from before `PREVIOUS_MONTH` refuses that value the same way. So deploy the backend and then install the new app.
 
 ---
@@ -568,7 +569,7 @@ Steps 1 to 5 and 7 are built. They apply to every path under `/api/`, and not to
 1. The user saves an expense without a category. It is stored as Other with source `PENDING`, and the response returns at once.
 2. After the save is committed, a background task checks the daily limit and the monthly cap.
 3. Spring redacts the description and sends only that to the AI service.
-4. The AI service asks Claude for one of the 12 categories and whether it is sure. A fixed output schema prevents any other answer.
+4. The AI service asks Claude for one of the 13 categories and whether it is sure. A fixed output schema prevents any other answer.
 5. Spring saves the result only if nobody has chosen a category meanwhile (CAT-5):
 
 ```sql
@@ -801,7 +802,7 @@ Both are workflows that you start with GitHub's "Run workflow" button. Only peop
 2. **Choose the versions:** a pull request in `spend-cairn` puts the new version into the Compose file.
 3. **Deploy,** in `spend-cairn`: the server pulls the image versions named in the Compose file on `main`, runs database migrations and restarts. Expect a short interruption. Pressing the button is your approval, so there is no second approval step. When every check passes, the workflow tags the commit, starting at `v0.1.0` and raising the last number.
 
-The Compose file names exact image versions, so a tag of `spend-cairn` records which backend, AI service and settings ran together. **To roll back,** run Deploy with an earlier tag, which restores all three, as long as ECR still has those images. If one is gone, the deployment stops before anything changes. The database is not rolled back. Each migration must therefore also work with the previous version of the backend.
+The Compose file names exact image versions, so a tag of `spend-cairn` records which backend, AI service and settings ran together. **To roll back,** run Deploy with an earlier tag, which restores all three, as long as ECR still has those images. If one is gone, the deployment stops before anything changes. The database is not rolled back. Each migration must therefore also work with the previous version of the backend. Data can still be newer than an older backend. One from before the Education category leaves Education expenses out of the list without an error, and a day with only such expenses is missing, but the totals still count them. Opening or editing one fails, and filtering by Education gives 400. Home still works. Nothing is lost: the newer backend shows them again.
 
 `infra/deploy.sh` does the work on the server: it checks that the commit is on `main`, checks it out, runs `start.sh`, and measures how long the backend did not answer. A failed deployment gets no tag, and there is no automatic rollback.
 

@@ -26,14 +26,14 @@ The pictures are made from the mockup. After changing the mockup, take them agai
 - **Red:** only for error text, the outline of the wrong field, and the "Delete account" link on Profile.
 - **Shapes:** controls have 8 dp corners. Only stones, avatars, category icons and the add button are pebble-shaped.
 - **Amounts:** Indian grouping, paise hidden when zero. In the largest amounts, paise are smaller.
-- **Stones:** on Home there is one stone per category, largest at the bottom. Width follows the square root of the amount, so small categories stay visible. `TONE` in `screens.js` gives each category its stone colour. Insurance is not in it: the app gives it the second tone (`s2`), with a shield icon.
+- **Stones:** on Home there is one stone per category, largest at the bottom. Width follows the square root of the amount, so small categories stay visible. `TONE` in `screens.js` gives each category its stone colour. Insurance and Education are not in it: the app gives Insurance the second tone (`s2`), with a shield icon, and Education the third (`s3`), with a graduation cap.
 - **Bottom bar:** until Analysis and Chat exist, it has only Home, + and Expenses, and the app opens on Home. Until Profile exists, "Log out" is in a menu behind the avatar.
 - **Home:** a tap on the period opens a sheet with the current and previous week, month and year, and a custom date range. The arrows step further back, and a custom range has none. A row of the pile is at least 48 dp high, so that it can be tapped. With many categories, the largest stone at the bottom is below the fold until the user scrolls. An empty period says "No expenses in this period"; the picture `empty.png` shows a single day.
 - **Expense list:** the total on each day's header is the server's. An empty result shows a short message, with "Clear filters" unless the list already shows the current month and all categories.
 - **Filters:** the periods are Current month, Previous month, Current year, Previous year and Custom dates. The mockup and its pictures still show the earlier list. Custom dates use the Material date range picker. The app works out no dates of a period, so the screen shows dates only for a custom range.
 - **Loading** is a spinner.
 - **Edit expense:** deleting, a failed delete with "Retry", an expense deleted elsewhere, loading and a load that failed have no picture. The amounts under the bill go under each other when they do not fit side by side, and a long category name goes below its label.
-- **Add expense:** the category is chosen in a bottom sheet of the 12 categories with their icons. Prepaid card, which the mockup does not draw, is a third row of the payment modes.
+- **Add expense:** the category is chosen in a bottom sheet of the 13 categories with their icons. The mockup does not draw Education. Prepaid card, which the mockup does not draw, is a third row of the payment modes.
 - **Payment modes:** the app says "Net banking", as the specification does. The mockup and its pictures still say "Bank transfer".
 
 ## Screens
