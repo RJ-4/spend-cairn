@@ -47,7 +47,7 @@ const google = `<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="tru
 
 const CAT = { gro: 'Groceries', din: 'Dining', bil: 'Bills & recharges', fue: 'Fuel & transport', sho: 'Shopping', ent: 'Entertainment', hea: 'Health', tra: 'Travel', ren: 'Other household', tax: 'Tax payments', oth: 'Other' };
 const MODES = ['UPI', 'Cash', 'Credit card', 'Debit card', 'Bank transfer', 'Wallet/gift card'];
-const PERIODS = ['Today', 'Current month', 'Current year', 'Last year', 'Last 12 months', 'Current financial year', 'Last financial year', 'Custom dates'];
+const PERIODS = ['Current month', 'Previous month', 'Current year', 'Previous year', 'All time', 'Custom dates'];
 
 /* day of December 2026, description, category, mode, bill, paid, expected back, status */
 const EXP = [
