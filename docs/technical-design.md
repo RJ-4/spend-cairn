@@ -325,6 +325,7 @@ A logged-in request sends `Authorization: Bearer <token>`.
 | `GET /me` | 200 `{"displayName": "…", "email": "as***@example.com", "expenseCount": 12, "noticeVersion": 1, "acceptedNoticeVersion": null}`: the name, the masked address, the number of the user's expenses of all dates, the current version of the privacy notice, and the one the user accepted last or `null`. |
 | `PATCH /me` `{"displayName": "…"}` | 200, the same as `GET /me`. It needs the accepted privacy notice. |
 | A name that is not text of 1 to 50 characters without control characters, after spaces around it are removed | 400 `INVALID_REQUEST`, with `errors.displayName` |
+| `DELETE /me`, no body | 204. The account and everything of it are deleted. It needs no accepted notice. |
 | `POST /auth/logout`, no body | 204 |
 | No token, or one that is unknown or has ended | 401 `UNAUTHENTICATED` |
 
@@ -367,12 +368,19 @@ A rollback to an earlier backend also brings back its notice. Users who accepted
 - **Login screen:** it loads the notice for its link, and says that continuing confirms age 18 or older and accepts the notice.
 - **Accepting:** only directly after **Continue with Google**, and only for an account that never accepted any version, the app sends the acceptance of the version it loaded. In every other case where the current version is not accepted, it shows the notice with a button that accepts and confirms the age, and one that logs out instead.
 - **Refusals:** 426 shows the update screen, `NOT_OPEN` the not-open screen, and no connection its own screen with **Retry**. Other errors, the rate limit included, show a message.
-- **Logout:** the app deletes its token first, then tells the server, and clears the Google account choice. So logout works without a connection.
+- **Logout:** the app deletes its token first, then tells the server, and clears the Google account choice. So logout works without a connection. A session that the server ends clears the choice too.
 
 **Profile** (PROF-1, PROF-2)
 
 - The email address is sent only masked: the first two characters before the `@`, or only the first if there are two or fewer, then `***@` and the domain. It is `null` if none is stored.
 - Characters of the name are counted as the database counts them, so an emoji is usually one.
+
+**Account deletion** (PROF-3)
+
+- The `app_user` row is deleted, and every table with a user's data references it with `ON DELETE CASCADE`, so one statement removes everything. A new table must do the same, and a test reads the tables from the database to check it.
+- A transaction that adds or changes an expense first locks the account, so it either finishes before the deletion or answers 401. A login writes its new session before it removes ended ones, so that it cannot deadlock with a deletion.
+- Every session of the account ends with it. The same person can log in again, as a new and empty account.
+- Backups keep a copy for up to 7 days (PRIV-1).
 
 **Add an expense** (EXP-1, EXP-10, MON-1 to MON-5, MON-8)
 
@@ -703,6 +711,7 @@ Text in expenses could try to give the AI instructions. The protection does not 
 
 - Every save, edit or delete makes the home, list and analysis data reload. So does one whose outcome is unknown, such as after a lost answer. A started save, edit or delete is finished even if its screen closes.
 - Home and the list also load again when the app comes back on another day in India. In both, a newer request cancels the older one, so a late answer never replaces a newer one. An expense that a later page sends again is shown once. After a change, the list starts again from the first page.
+- The account is deleted only after `DELETE` is typed, and the word is not saved. The app sends the request with the token of its own session, and does nothing if the phone holds another one. After a 204 or a 401 it forgets everything, as at logout, and the login screen says once that the account is deleted, or after a 401 that it may be and that logging in again makes a new, empty one. Without a 204 it asks `GET /me`. It says "not deleted" only when the server refused or answered with its own error and `GET /me` succeeds. Otherwise it keeps the outcome as unknown, also over a restart, says that the account may be deleted, and offers Retry, which deletes.
 - A tap on the avatar opens Profile over Home or the list, which keep their state. The name is changed on a screen of its own. After a save whose outcome is unknown, the profile is loaded again when that screen closes. Whether Profile is open, and the typed name, are in the saved state that logout empties.
 - Home, the list and the expense form are switched by a plain state, without a navigation library. A tap on a stone on Home gives the list its filter.
 - Home asks the server for one summary with both views, so that the switch needs no new request. The app sorts, adds up and dates nothing on Home. An arrow tapped on a new day only loads the same choice again, which may now be other days, because `back` is counted from today.
