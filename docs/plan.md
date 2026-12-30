@@ -211,7 +211,7 @@ The repositories are public, so all proof uses made-up data and contains no secr
 - [x] **3.13 Import earlier expenses** (`shared`): [164](https://github.com/RJ-4/spend-cairn/issues/164)
   - Build: a converter on the owner's PC that turns a CSV into one SQL file, which replaces that user's expenses in a range of dates ([decision 0022](decisions/0022-import-from-csv.md)). Not a feature of the app. Added at the owner's request.
   - Proof: no automated tests, at the owner's request. The totals match the sheet after the rehearsal on the PC and after the import on the server, and the uploaded file is deleted ([steps](import.md)).
-  - Done: the owner ran it on the server and confirmed on 30 December 2026 that everything is complete.
+  - Built in [shared#167](https://github.com/RJ-4/spend-cairn/pull/167). The owner ran it on the server and confirmed on 30 December 2026 that everything is complete.
 
 **Phase check:** the owner enters the 7 valid cases of spec section 3.2 on their phone and compares each result with the table. Done on 29 December 2026.
 
