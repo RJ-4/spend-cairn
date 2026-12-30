@@ -255,7 +255,7 @@ The repositories are public, so all proof uses made-up data and contains no secr
   - Done in [api#32](https://github.com/RJ-4/spend-cairn-api/pull/32), [android#32](https://github.com/RJ-4/spend-cairn-android/pull/32), [shared#181](https://github.com/RJ-4/spend-cairn/pull/181).
 - [ ] **4.5 Review of all screens** (`android`) UX-1, UX-2
   - Build: fixes only.
-  - Proof: every R1 screen is checked on Android 14 and on the newest version, in light and dark, with the largest text and with TalkBack. Not on Android 10, at the owner's request: the group's phones have Android 12 or later.
+  - Proof: every R1 screen is checked on Android 14 and on the newest version, in light and dark, with the largest text and with TalkBack. Not on Android 10, at the owner's request, because most of the group's phones have Android 12 or later. Everyone's version is still confirmed before Phase 7 (spec Q3).
   - Built in [android#33](https://github.com/RJ-4/spend-cairn-android/pull/33). Checked on the emulators; listening with TalkBack is still to do.
 
 **Phase check:** the owner uses the whole app for a few days with made-up expenses.
