@@ -192,6 +192,7 @@ Fixed categories: Groceries, Dining, Bills & recharges, Fuel & transport, Shoppi
 | LIST-3 | Shows My expenses, Total paid and Pending back for all matching expenses, not just the ones loaded so far. | R1 |
 | LIST-4 | Newest expense date first. More items load on scrolling. | R1 |
 | LIST-5 | Each day in the list shows its My expenses total, over all matching expenses of that day, not just the ones loaded so far **[New]**. | R1 |
+| LIST-6 | Can be searched by description, up to 200 characters: every word must be in it, in any order, ignoring capitals. It works together with the period and categories, and the totals of LIST-3 and LIST-5 cover only what matches. Choosing a period keeps the search; choosing a category on Home starts without one. When nothing matches, the app names the period and offers to search all time **[New]**. | R1 |
 
 ### 4.7 Analysis screen
 

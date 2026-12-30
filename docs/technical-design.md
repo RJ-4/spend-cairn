@@ -435,7 +435,7 @@ A `PATCH` is checked in this order, and the first failure is the answer. A body 
 - **Lost reply:** an edit that was saved but whose reply was lost is refused with 409 when sent again, because the version has moved on.
 - **Safe answers:** as for adding, also with an unusual `Accept` header.
 
-**The expense list** (LIST-2, LIST-3, LIST-4)
+**The expense list** (LIST-2 to LIST-6)
 
 `GET /expenses` needs a session and the accepted privacy notice. It takes these query parameters:
 
@@ -444,11 +444,13 @@ A `PATCH` is checked in this order, and the first failure is the answer. A body 
 | `period` | `CURRENT_MONTH`, `PREVIOUS_MONTH`, `CURRENT_YEAR`, `LAST_YEAR` (the app's "Previous year"), `ALL_TIME` (from 1900-01-01, the earliest date of an expense, to today), `CUSTOM`, or `WEEK` for Home, as in spec section 3.3 | `CURRENT_MONTH` |
 | `from`, `to` | `yyyy-MM-dd`, both included, `from` not after `to`. Both are required with `CUSTOM` and refused otherwise. | |
 | `category` | A category code. It can be repeated, and then any of them matches. | All categories |
+| `search` | Up to 200 characters. Every word must be in the description, in any order, ignoring capitals. `%` and `_` are ordinary characters. Text the database cannot store is refused. | No search, as when it is blank |
 | `cursor` | The `nextCursor` of the previous answer | The first page |
 
 The answer is 200:
 
 - `from`, `to`: the dates of the period.
+- **Matching:** an expense matches its period, categories and search. The page, `totals` and `days` use the same condition ([decision 0023](decisions/0023-search-by-words.md)).
 - `totals`: `myExpenseAmount`, `totalPaidAmount` and `pendingBackAmount` of **all** matching expenses, on every page. They are `"0.00"` when nothing matches.
 - `expenses`: up to 30, each with the same fields as when adding.
 - `days`: for each expense date on this page, newest first, its `date` and `myExpenseAmount` (LIST-5). The amount covers all matching expenses of that date, also those on other pages. It is `[]` when nothing matches. The app shows it and adds nothing up. An older app ignores the field.
@@ -558,7 +560,7 @@ Steps 1 to 5 and 7 are built. They apply to every path under `/api/`, and not to
 ## 6. Expenses and reporting
 
 - `PeriodResolver` turns a period name, and for the home summary how far back, into two dates, following spec section 3.3. It uses a clock set to India time that tests can replace.
-- `ReportingService` is the only code that adds up expenses. It takes a user, a date range and categories, and gives the three totals of the list, and for the dates of a page the My expenses total of each day (LIST-5). For the home screen it also gives the amount of each category, in both views: My expenses and Total paid.
+- `ReportingService` is the only code that adds up expenses. It takes a user, a date range, categories and the words of a search, and gives the three totals of the list, and for the dates of a page the My expenses total of each day (LIST-5). For the home screen it also gives the amount of each category, in both views: My expenses and Total paid.
 - Both are in the `reporting` module, with its SQL. The `expense` module lists the expenses and asks `reporting` for the period and the totals. `reporting` uses nothing of `expense`, and takes categories as their codes.
 - Results are not cached, so changes show immediately (EXP-9). The index should make this fast enough, and the PERF-1 test confirms it.
 - **Comparison:** for the current month, both sides use days 1 to N, where N is today's day number, limited to the length of the other month. The API returns the actual dates for the label.
