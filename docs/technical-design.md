@@ -322,7 +322,9 @@ A logged-in request sends `Authorization: Bearer <token>`.
 
 | Request | Answer |
 |---|---|
-| `GET /me` | 200 `{"displayName": "…", "noticeVersion": 1, "acceptedNoticeVersion": null}`: the current version of the privacy notice, and the one the user accepted last or `null`. The other fields of the profile come with the steps that need them. |
+| `GET /me` | 200 `{"displayName": "…", "email": "as***@example.com", "expenseCount": 12, "noticeVersion": 1, "acceptedNoticeVersion": null}`: the name, the masked address, the number of the user's expenses of all dates, the current version of the privacy notice, and the one the user accepted last or `null`. |
+| `PATCH /me` `{"displayName": "…"}` | 200, the same as `GET /me`. It needs the accepted privacy notice. |
+| A name that is not text of 1 to 50 characters without control characters, after spaces around it are removed | 400 `INVALID_REQUEST`, with `errors.displayName` |
 | `POST /auth/logout`, no body | 204 |
 | No token, or one that is unknown or has ended | 401 `UNAUTHENTICATED` |
 
@@ -366,6 +368,11 @@ A rollback to an earlier backend also brings back its notice. Users who accepted
 - **Accepting:** only directly after **Continue with Google**, and only for an account that never accepted any version, the app sends the acceptance of the version it loaded. In every other case where the current version is not accepted, it shows the notice with a button that accepts and confirms the age, and one that logs out instead.
 - **Refusals:** 426 shows the update screen, `NOT_OPEN` the not-open screen, and no connection its own screen with **Retry**. Other errors, the rate limit included, show a message.
 - **Logout:** the app deletes its token first, then tells the server, and clears the Google account choice. So logout works without a connection.
+
+**Profile** (PROF-1, PROF-2)
+
+- The email address is sent only masked: the first two characters before the `@`, or only the first if there are two or fewer, then `***@` and the domain. It is `null` if none is stored.
+- Characters of the name are counted as the database counts them, so an emoji is usually one.
 
 **Add an expense** (EXP-1, EXP-10, MON-1 to MON-5, MON-8)
 
@@ -561,7 +568,7 @@ Steps 1 to 5 and 7 are built. They apply to every path under `/api/`, and not to
 
 - `PeriodResolver` turns a period name, and for the home summary how far back, into two dates, following spec section 3.3. It uses a clock set to India time that tests can replace.
 - `ReportingService` is the only code that adds up expenses. It takes a user, a date range, categories and the words of a search, and gives the three totals of the list, and for the dates of a page the My expenses total of each day (LIST-5). For the home screen it also gives the amount of each category, in both views: My expenses and Total paid.
-- Both are in the `reporting` module, with its SQL. The `expense` module lists the expenses and asks `reporting` for the period and the totals. `reporting` uses nothing of `expense`, and takes categories as their codes.
+- Both are in the `reporting` module, with its SQL. The `expense` module lists the expenses and asks `reporting` for the period and the totals. `reporting` uses nothing of `expense`, and takes categories as their codes. The `user` module asks it for the number of a user's expenses.
 - Results are not cached, so changes show immediately (EXP-9). The index should make this fast enough, and the PERF-1 test confirms it.
 - **Comparison:** for the current month, both sides use days 1 to N, where N is today's day number, limited to the length of the other month. The API returns the actual dates for the label.
 - **Trend:** missing days and months are filled with zero by the server.
@@ -696,6 +703,7 @@ Text in expenses could try to give the AI instructions. The protection does not 
 
 - Every save, edit or delete makes the home, list and analysis data reload. So does one whose outcome is unknown, such as after a lost answer. A started save, edit or delete is finished even if its screen closes.
 - Home and the list also load again when the app comes back on another day in India. In both, a newer request cancels the older one, so a late answer never replaces a newer one. An expense that a later page sends again is shown once. After a change, the list starts again from the first page.
+- A tap on the avatar opens Profile over Home or the list, which keep their state. The name is changed on a screen of its own. After a save whose outcome is unknown, the profile is loaded again when that screen closes. Whether Profile is open, and the typed name, are in the saved state that logout empties.
 - Home, the list and the expense form are switched by a plain state, without a navigation library. A tap on a stone on Home gives the list its filter.
 - Home asks the server for one summary with both views, so that the switch needs no new request. The app sorts, adds up and dates nothing on Home. An arrow tapped on a new day only loads the same choice again, which may now be other days, because `back` is counted from today.
 - What the signed-in screens hold is dropped when the user is no longer in. Typed text and the chosen tab, which must survive the end of the process, are in saved state that the session holds, which logout empties. What else those screens save for that case, such as the open form, is filed under a random ID of the session, kept in the same saved state, so that the next account gets none of it. The repository reports an ended session, a new privacy notice and a too old app, so those screens do nothing about them.
