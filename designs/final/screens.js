@@ -101,7 +101,7 @@ const SCREEN = {
   home: () => `${period('December 2026')}<div class="scroll">${hero(T.mine, T.paid, T.pending)}<div class="pad">${seg(['My expenses', 'Total paid'])}</div>${pile(BYCAT)}</div>${nav('Home')}`,
   empty: () => `${period('23 December 2026')}<div class="scroll">${hero(0, 0, 0)}<div class="nil"><svg width="120" height="34" viewBox="0 0 120 34" aria-hidden="true">${stone(10, 4, 100, 28, 4, 3)}</svg><div class="ground"></div><h2>No expenses on this day</h2><p>Add one and it becomes the first stone.</p>${btn('Add expense')}</div></div>${nav('Home')}`,
 
-  list: () => `${head('Expenses', av(), '')}${fbar('Current month', 'All categories')}
+  list: () => `${head('Expenses', av(), '')}<div class="find">${ic('search', 20)}<span>Search descriptions</span></div>${fbar('Current month', 'All categories')}
     <div class="tri"><div><small>My expenses</small><b>${rs(T.mine)}</b></div><div><small>Total paid</small><b>${rs(T.paid)}</b></div><div><small>Pending back</small><b>${rs(T.pending)}</b></div></div>
     <div class="scroll led">${each(DAYS, d => `<div class="dh"><b>${d.d}</b><span>Dec<small>${d.d === 23 ? 'Today, ' : d.d === 22 ? 'Yesterday, ' : ''}${WD(d.d)}</small></span><b>${rs(d.sum)}</b></div>${each(d.items, e => `<div class="ex">${badge(e.cat)}<span class="g">${e.desc}<small>${e.busy ? 'Categorizing…' : CAT[e.cat]}, ${e.mode}</small>${e.pending ? `<small class="pend">${ic('clock', 14)}${rs(e.back)} pending back</small>` : ''}</span><span class="am"><b>${rs(e.mine)}</b>${e.paid !== e.mine ? `<small>of ${rs(e.paid)}</small>` : ''}</span></div>`)}`)}</div>${nav('Expenses')}`,
 
