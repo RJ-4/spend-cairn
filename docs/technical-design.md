@@ -368,7 +368,7 @@ A rollback to an earlier backend also brings back its notice. Users who accepted
 - **Login screen:** it loads the notice for its link, and says that continuing confirms age 18 or older and accepts the notice.
 - **Accepting:** only directly after **Continue with Google**, and only for an account that never accepted any version, the app sends the acceptance of the version it loaded. In every other case where the current version is not accepted, it shows the notice with a button that accepts and confirms the age, and one that logs out instead.
 - **Refusals:** 426 shows the update screen, `NOT_OPEN` the not-open screen, and no connection its own screen with **Retry**. Other errors, the rate limit included, show a message.
-- **Logout:** the app deletes its token first, then tells the server, and clears the Google account choice. So logout works without a connection.
+- **Logout:** the app deletes its token first, then tells the server, and clears the Google account choice. So logout works without a connection. A session that the server ends clears the choice too.
 
 **Profile** (PROF-1, PROF-2)
 
@@ -711,7 +711,7 @@ Text in expenses could try to give the AI instructions. The protection does not 
 
 - Every save, edit or delete makes the home, list and analysis data reload. So does one whose outcome is unknown, such as after a lost answer. A started save, edit or delete is finished even if its screen closes.
 - Home and the list also load again when the app comes back on another day in India. In both, a newer request cancels the older one, so a late answer never replaces a newer one. An expense that a later page sends again is shown once. After a change, the list starts again from the first page.
-- The account is deleted only after `DELETE` is typed. The app then forgets everything, as at logout, and a 401 counts as done. Without a clear answer it asks `GET /me`, and if that does not answer 401 either, it says that the account may be deleted and offers Retry.
+- The account is deleted only after `DELETE` is typed, and the word is not saved. The app sends the request with the token of its own session, and does nothing if the phone holds another one. After a 204 or a 401 it forgets everything, as at logout, and the login screen says once that the account is deleted, or asks the user to check. Without a 204 it asks `GET /me`. It says "not deleted" only when the server refused or answered with its own error and `GET /me` succeeds. Otherwise it keeps the outcome as unknown, also over a restart, says that the account may be deleted, and offers Retry, which deletes.
 - A tap on the avatar opens Profile over Home or the list, which keep their state. The name is changed on a screen of its own. After a save whose outcome is unknown, the profile is loaded again when that screen closes. Whether Profile is open, and the typed name, are in the saved state that logout empties.
 - Home, the list and the expense form are switched by a plain state, without a navigation library. A tap on a stone on Home gives the list its filter.
 - Home asks the server for one summary with both views, so that the switch needs no new request. The app sorts, adds up and dates nothing on Home. An arrow tapped on a new day only loads the same choice again, which may now be other days, because `back` is counted from today.
