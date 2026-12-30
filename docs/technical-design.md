@@ -441,7 +441,7 @@ A `PATCH` is checked in this order, and the first failure is the answer. A body 
 
 | Parameter | Rule | If not sent |
 |---|---|---|
-| `period` | `CURRENT_MONTH`, `PREVIOUS_MONTH`, `CURRENT_YEAR`, `LAST_YEAR` (the app's "Previous year"), `CUSTOM`, or `WEEK` for Home, as in spec section 3.3 | `CURRENT_MONTH` |
+| `period` | `CURRENT_MONTH`, `PREVIOUS_MONTH`, `CURRENT_YEAR`, `LAST_YEAR` (the app's "Previous year"), `ALL_TIME` (from 1900-01-01, the earliest date of an expense, to today), `CUSTOM`, or `WEEK` for Home, as in spec section 3.3 | `CURRENT_MONTH` |
 | `from`, `to` | `yyyy-MM-dd`, both included, `from` not after `to`. Both are required with `CUSTOM` and refused otherwise. | |
 | `category` | A category code. It can be repeated, and then any of them matches. | All categories |
 | `cursor` | The `nextCursor` of the previous answer | The first page |
@@ -481,7 +481,7 @@ The answer is 200:
 
 Refusals are as for the list, also for a `back` that is wrong or sent twice.
 
-The list has no `back`. To open it for a period that it cannot name, the app asks with `period=CUSTOM` and the summary's `from` and `to`.
+The list has no `back`. To open it for a period that it cannot name, the app asks with `period=CUSTOM` and the summary's `from` and `to`. "All time" it can name, so the app asks for `ALL_TIME`, also after midnight.
 
 The reasons for one answer with both views, and for `back`, are in [decision 0019](decisions/0019-the-home-summary.md).
 
@@ -492,6 +492,7 @@ The reasons for one answer with both views, and for `back`, are in [decision 001
 - **A new category:** an app from before `EDUCATION` cannot read an answer that names it, so every phone of a user who uses it needs the new app. Deploy the backend before installing that app, because an older backend refuses the value.
 - **A renamed category:** `RENT_HOME` is now `OTHER_HOUSEHOLD`, and a migration moves the existing expenses. An older app cannot read an answer that names the new value, and the server refuses the old one. A rollback to the previous backend no longer handles this category. So deploy the backend and install the new app right after ([decision 0020](decisions/0020-rename-rent-and-home.md)).
 - **Removed periods:** the server no longer accepts `TODAY`, `LAST_12_MONTHS`, `CURRENT_FINANCIAL_YEAR` or `LAST_FINANCIAL_YEAR`, so an older app that asks for one gets 400 `INVALID_REQUEST`. A backend from before `PREVIOUS_MONTH` refuses that value the same way. So deploy the backend and then install the new app.
+- **All time:** a backend from before `ALL_TIME` refuses it with 400 `INVALID_REQUEST`. So deploy the backend and then install the new app.
 
 ---
 
