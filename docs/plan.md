@@ -216,7 +216,7 @@ The repositories are public, so all proof uses made-up data and contains no secr
 - [ ] **3.14 All time** (`api`, `android`, `shared`) LIST-1, HOME-1: [168](https://github.com/RJ-4/spend-cairn/issues/168)
   - Build: the period "All time" on Home and on the list, after "Previous year", from 1 January 1900 to today. Home titles it by its name, without arrows, and a tap on a stone opens the list on "All time". Added at the owner's request.
   - Proof: expenses on 1 January 1900 and today count, and Home and the list show equal totals. UI tests, and screenshots in light and dark, with large text and TalkBack. On the phone, after release `0.1.9`.
-  - Built in [api#29](https://github.com/RJ-4/spend-cairn-api/pull/29), [android#28](https://github.com/RJ-4/spend-cairn-android/pull/28). TalkBack and the phone are still to do.
+  - Built in [api#29](https://github.com/RJ-4/spend-cairn-api/pull/29), [android#28](https://github.com/RJ-4/spend-cairn-android/pull/28), [shared#169](https://github.com/RJ-4/spend-cairn/pull/169). TalkBack and the phone are still to do.
 
 - [ ] **3.15 Search** (`api`, `android`, `shared`) LIST-6, a new requirement. Added at the owner's request. The owner approved this plan and its mock-ups on 30 December 2026. It gets its own issue.
   - **Order:** `api`, then `android`, then `shared` with the specification (LIST-6), the design, this plan and `designs/final/`. Decision 0023 records how search matches. No database migration.
