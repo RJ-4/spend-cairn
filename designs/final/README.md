@@ -73,6 +73,8 @@ The pictures are made from the mockup. After changing the mockup, take them agai
 
 **Added while building Profile:** the display name is changed on a screen laid out like the expense form, and the privacy notice is the one of the login, with "Back".
 
+The delete screen also shows the masked email address, and after a failed try a message, usually with "Retry". Neither has a picture.
+
 ## Not designed yet
 
 Decide these when building the screen they belong to:
