@@ -502,6 +502,24 @@ The list has no `back`. To open it for a period that it cannot name, the app ask
 
 The reasons for one answer with both views, and for `back`, are in [decision 0019](decisions/0019-the-home-summary.md).
 
+**The trend** (ANA-2, ANA-6)
+
+`GET /reports/trend` needs a session and the accepted privacy notice. It takes one parameter:
+
+| Parameter | Rule | If not sent |
+|---|---|---|
+| `month` | `yyyy-MM`, from 1900-01 to the current month in India | The current month |
+
+The answer is 200:
+
+- `month`, `from`, `to`: the chosen month, its first day and its last one. The current month ends today.
+- `days`: every day from `from` to `to`, each with its `date`, `myExpenseAmount` and `totalPaidAmount`.
+- `dayTotals`: the two totals of those days.
+- `months`: January to December of the chosen month's year, each with its `month`, `myExpenseAmount` and `totalPaidAmount`. The current year stops at the current month, which counts up to today.
+- `yearTotals`: the two totals of those months.
+
+A day or month without an expense has `"0.00"`, so the app fills no gaps. Each answer has both views, so that the app switches without a new request. A wrong `month`, also one after the current month or sent twice, gives 400 `INVALID_REQUEST`.
+
 **Behaviour to note**
 - **Adding:** the app creates the expense ID, so a double tap or a retry creates one expense. A retry with other values is refused, so that a correction is not lost without a word.
 - **App version:** an app below the server's minimum is told to update and can do nothing else (APP-2).
@@ -579,7 +597,7 @@ Steps 1 to 5 and 7 are built. They apply to every path under `/api/`, and not to
 - Both are in the `reporting` module, with its SQL. The `expense` module lists the expenses and asks `reporting` for the period and the totals. `reporting` uses nothing of `expense`, and takes categories as their codes. The `user` module asks it for the number of a user's expenses.
 - Results are not cached, so changes show immediately (EXP-9). The index should make this fast enough, and the PERF-1 test confirms it.
 - **Comparison:** for the current month, both sides use days 1 to N, where N is today's day number, limited to the length of the other month. The API returns the actual dates for the label.
-- **Trend:** missing days and months are filled with zero by the server.
+- **Trend:** `ReportingService` adds up each day of the chosen month's year in one query, so that the days, months and totals are of the same moment, and fills missing days and months with zero.
 
 ---
 
