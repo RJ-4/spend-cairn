@@ -36,6 +36,7 @@ The pictures are made from the mockup. After changing the mockup, take them agai
 - **Edit expense:** deleting, a failed delete with "Retry", an expense deleted elsewhere, loading and a load that failed have no picture. The amounts under the bill go under each other when they do not fit side by side, and a long category name goes below its label.
 - **Add expense:** the category is chosen in a bottom sheet of the 13 categories with their icons. The mockup does not draw Education. Prepaid card, which the mockup does not draw, is a third row of the payment modes.
 - **Analysis:** only the tabs that are built are shown, so at first Breakdown alone. The period is chosen in a bottom sheet with the periods of the expense list, and the view in a bottom sheet with "My expenses" and "Total paid"; neither has a picture. "All time" is titled by its name instead of its days. An empty period says "No expenses in this period", and a view whose total is ₹0 says that no category has an amount. Both, loading and a load that failed have no picture. With large text the period and view go under each other and scroll with the rest.
+- **Comparison:** the month, which the picture does not draw, has a button of its own across the bar, above "With November" and the view. It opens the panel of months of the trend, and a new month starts with the month before it. "With November" opens a sheet with the month before and the same month of each earlier year that the server offers, such as "With December 2025". The columns of the same month in two years have their years. With no earlier data, the screen shows the month's days, its total and "No earlier data" in place of the change and the table. When the columns leave too little room for the category names, such as with large text or crores, each category's amounts and change go under its name, each with its title. The sheet and the screen without earlier data have no picture.
 - **Payment modes:** the app says "Net banking", as the specification does. The mockup and its pictures still say "Bank transfer".
 
 ## Screens
@@ -77,9 +78,3 @@ The pictures are made from the mockup. After changing the mockup, take them agai
 The delete screen also shows the masked email address, and after a failed try a message, usually with "Retry". Neither has a picture.
 
 **Added while building the trend:** the month is chosen in a bottom sheet with a year between two arrows and its twelve months; months to come are grey and cannot be tapped. When an amount does not fit a day of the calendar, such as with large text, the days up to today are a list with their shade and exact amount. A month's bar goes under its name and amount when little room is left beside them. The calendar shortens amounts to `k`, `L` and `Cr`, and TalkBack reads the exact ones. Neither the sheet nor the list has a picture.
-
-## Not designed yet
-
-Decide these when building the screen they belong to:
-
-- "No earlier data" in the comparison
