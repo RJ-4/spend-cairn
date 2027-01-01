@@ -514,6 +514,24 @@ The answer is 200:
 
 A `percentage` is the category's share of the view's total, as text with one decimal, rounded half up, such as `"37.3"` or `"100.0"`. Each is rounded on its own, so they may not add up to exactly 100. A very small share can be `"0.0"`.
 
+**The trend** (ANA-2, ANA-6)
+
+`GET /reports/trend` needs a session and the accepted privacy notice. It takes one parameter:
+
+| Parameter | Rule | If not sent |
+|---|---|---|
+| `month` | `yyyy-MM`, from 1900-01 to the current month in India | The current month |
+
+The answer is 200:
+
+- `month`, `from`, `to`: the chosen month, its first day and its last one. The current month ends today.
+- `days`: every day from `from` to `to`, each with its `date`, `myExpenseAmount` and `totalPaidAmount`.
+- `dayTotals`: the two totals of those days.
+- `months`: January to December of the chosen month's year, each with its `month`, `myExpenseAmount` and `totalPaidAmount`. The current year stops at the current month, which counts up to today.
+- `yearTotals`: the two totals of those months.
+
+A day or month without an expense has `"0.00"`, so the app fills no gaps. Each answer has both views, so that the app switches without a new request. A wrong `month`, also one after the current month or sent twice, gives 400 `INVALID_REQUEST`.
+
 **The comparison** (ANA-3 to ANA-6)
 
 `GET /reports/comparison` needs a session and the accepted privacy notice. It compares one month with another, and takes:
@@ -611,7 +629,7 @@ Steps 1 to 5 and 7 are built. They apply to every path under `/api/`, and not to
 - Both are in the `reporting` module, with its SQL. The `expense` module lists the expenses and asks `reporting` for the period and the totals. `reporting` uses nothing of `expense`, and takes categories as their codes. The `user` module asks it for the number of a user's expenses.
 - Results are not cached, so changes show immediately (EXP-9). The index should make this fast enough, and the PERF-1 test confirms it.
 - **Comparison:** the current month keeps all its days so far, 1 to today's day number. Only the other month is limited, to the same day number or its length if that is shorter (ANA-4). So on 31 March, 1-31 March is compared with 1-28 February, or 1-29 in a leap year. Past months are compared in full. The API returns the actual dates for the label.
-- **Trend:** missing days and months are filled with zero by the server.
+- **Trend:** `ReportingService` adds up each day of the chosen month's year in one query, so that the days, months and totals are of the same moment, and fills missing days and months with zero.
 
 ---
 
