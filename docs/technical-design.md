@@ -502,6 +502,18 @@ The list has no `back`. To open it for a period that it cannot name, the app ask
 
 The reasons for one answer with both views, and for `back`, are in [decision 0019](decisions/0019-the-home-summary.md).
 
+**The breakdown** (ANA-1, ANA-6)
+
+`GET /reports/breakdown` needs a session and the accepted privacy notice. It takes `period`, `from` and `to` as the list does, with the same defaults and refusals. It has no `back`.
+
+The answer is 200:
+
+- `from`, `to`: the dates of the period.
+- `hasExpenses`: whether any expense is in the period.
+- `myExpenses` and `totalPaid`: one object for each view, so that the app switches without a new request. Each has the `total` of the period and `categories`, each with its `category`, `amount` and `percentage`, in the order of the home summary. A category with nothing in that view is left out, so a total of 0 has an empty list.
+
+A `percentage` is the category's share of the view's total, as text with one decimal, rounded half up, such as `"37.3"` or `"100.0"`. Each is rounded on its own, so they may not add up to exactly 100. A very small share can be `"0.0"`.
+
 **Behaviour to note**
 - **Adding:** the app creates the expense ID, so a double tap or a retry creates one expense. A retry with other values is refused, so that a correction is not lost without a word.
 - **App version:** an app below the server's minimum is told to update and can do nothing else (APP-2).
