@@ -502,6 +502,26 @@ The list has no `back`. To open it for a period that it cannot name, the app ask
 
 The reasons for one answer with both views, and for `back`, are in [decision 0019](decisions/0019-the-home-summary.md).
 
+**The comparison** (ANA-3 to ANA-6)
+
+`GET /reports/comparison` needs a session and the accepted privacy notice. It compares one month with another, and takes:
+
+| Parameter | Rule | If not sent |
+|---|---|---|
+| `month` | `yyyy-MM`, from 1900-01 to the current month in India | The current month |
+| `with` | `yyyy-MM`: the month before `month`, or the same month of an earlier year, not before 1900-01 | The month before `month`. For 1900-01 that is `1899-12`, which holds nothing. |
+
+The server picks the days (ANA-4). For the current month, `month` counts from its first day to today, and `with` to the same day number, or its last day if it is shorter. So on 23 December, 1-23 December is compared with 1-23 November, and on 31 March, 1-31 March with all of February. A past month is compared in full with the other month in full.
+
+The answer is 200:
+
+- `month`, `with`, `from`, `to`, `withFrom`, `withTo`: the two months and the days of each that count.
+- `hasEarlierData`: whether any expense is in `withFrom` to `withTo`. If not, the app says "No earlier data" (ANA-5). The totals and categories are still sent.
+- `otherYears`: the same month of each earlier year with an expense on any day of it, newest first, for the app to offer. For the current month, such a year can have nothing in the days that are compared.
+- `myExpenses` and `totalPaid` (ANA-6): each has `total`, `withTotal`, `change`, `percentage` and `categories`, whose entries have a `category`, `amount`, `withAmount`, `change` and `percentage`.
+
+`change` is the amount less the other one, with a `-` if negative. `percentage` is the change as a share of the other amount, as text with one decimal, rounded half up, or `null` if that amount is 0 (ANA-5). A view lists the categories that are not 0 on one of its two sides: the largest amount first, then the largest other amount, then by code. A value that breaks a rule, or is sent twice, answers 400 `INVALID_REQUEST`.
+
 **Behaviour to note**
 - **Adding:** the app creates the expense ID, so a double tap or a retry creates one expense. A retry with other values is refused, so that a correction is not lost without a word.
 - **App version:** an app below the server's minimum is told to update and can do nothing else (APP-2).
@@ -578,7 +598,7 @@ Steps 1 to 5 and 7 are built. They apply to every path under `/api/`, and not to
 - `ReportingService` is the only code that adds up expenses. It takes a user, a date range, categories and the words of a search, and gives the three totals of the list, and for the dates of a page the My expenses total of each day (LIST-5). For the home screen it also gives the amount of each category, in both views: My expenses and Total paid.
 - Both are in the `reporting` module, with its SQL. The `expense` module lists the expenses and asks `reporting` for the period and the totals. `reporting` uses nothing of `expense`, and takes categories as their codes. The `user` module asks it for the number of a user's expenses.
 - Results are not cached, so changes show immediately (EXP-9). The index should make this fast enough, and the PERF-1 test confirms it.
-- **Comparison:** for the current month, both sides use days 1 to N, where N is today's day number, limited to the length of the other month. The API returns the actual dates for the label.
+- **Comparison:** the current month keeps all its days so far, 1 to today's day number. Only the other month is limited, to the same day number or its length if that is shorter (ANA-4). So on 31 March, 1-31 March is compared with 1-28 February, or 1-29 in a leap year. Past months are compared in full. The API returns the actual dates for the label.
 - **Trend:** missing days and months are filled with zero by the server.
 
 ---
