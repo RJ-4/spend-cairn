@@ -587,7 +587,7 @@ Steps 1 to 5 and 7 are built. They apply to every path under `/api/`, and not to
 ## 6. Expenses and reporting
 
 - `PeriodResolver` turns a period name, and for the home summary how far back, into two dates, following spec section 3.3. It uses a clock set to India time that tests can replace.
-- `ReportingService` is the only code that adds up expenses. It takes a user, a date range, categories and the words of a search, and gives the three totals of the list, and for the dates of a page the My expenses total of each day (LIST-5). For the home screen it also gives the amount of each category, in both views: My expenses and Total paid.
+- `ReportingService` is the only code that adds up expenses. It takes a user, a date range, categories and the words of a search, and gives the three totals of the list, and for the dates of a page the My expenses total of each day (LIST-5). For the home screen it also gives the amount of each category, in both views: My expenses and Total paid. It also gives the breakdown: in both views the total, and each category's amount and percentage, from the same category totals as the home summary (MON-10).
 - Both are in the `reporting` module, with its SQL. The `expense` module lists the expenses and asks `reporting` for the period and the totals. `reporting` uses nothing of `expense`, and takes categories as their codes. The `user` module asks it for the number of a user's expenses.
 - Results are not cached, so changes show immediately (EXP-9). The index should make this fast enough, and the PERF-1 test confirms it.
 - **Comparison:** for the current month, both sides use days 1 to N, where N is today's day number, limited to the length of the other month. The API returns the actual dates for the label.
