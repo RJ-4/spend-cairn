@@ -502,6 +502,18 @@ The list has no `back`. To open it for a period that it cannot name, the app ask
 
 The reasons for one answer with both views, and for `back`, are in [decision 0019](decisions/0019-the-home-summary.md).
 
+**The breakdown** (ANA-1, ANA-6)
+
+`GET /reports/breakdown` needs a session and the accepted privacy notice. It takes `period`, `from` and `to` as the list does, with the same defaults and refusals. It has no `back`.
+
+The answer is 200:
+
+- `from`, `to`: the dates of the period.
+- `hasExpenses`: whether any expense is in the period.
+- `myExpenses` and `totalPaid`: one object for each view, so that the app switches without a new request. Each has the `total` of the period and `categories`, each with its `category`, `amount` and `percentage`, in the order of the home summary. A category with nothing in that view is left out, so a total of 0 has an empty list.
+
+A `percentage` is the category's share of the view's total, as text with one decimal, rounded half up, such as `"37.3"` or `"100.0"`. Each is rounded on its own, so they may not add up to exactly 100. A very small share can be `"0.0"`.
+
 **The comparison** (ANA-3 to ANA-6)
 
 `GET /reports/comparison` needs a session and the accepted privacy notice. It compares one month with another, and takes:
@@ -595,7 +607,7 @@ Steps 1 to 5 and 7 are built. They apply to every path under `/api/`, and not to
 ## 6. Expenses and reporting
 
 - `PeriodResolver` turns a period name, and for the home summary how far back, into two dates, following spec section 3.3. It uses a clock set to India time that tests can replace.
-- `ReportingService` is the only code that adds up expenses. It takes a user, a date range, categories and the words of a search, and gives the three totals of the list, and for the dates of a page the My expenses total of each day (LIST-5). For the home screen it also gives the amount of each category, in both views: My expenses and Total paid.
+- `ReportingService` is the only code that adds up expenses. It takes a user, a date range, categories and the words of a search, and gives the three totals of the list, and for the dates of a page the My expenses total of each day (LIST-5). For the home screen it also gives the amount of each category, in both views: My expenses and Total paid. It also gives the breakdown: in both views the total, and each category's amount and percentage, from the same category totals as the home summary (MON-10).
 - Both are in the `reporting` module, with its SQL. The `expense` module lists the expenses and asks `reporting` for the period and the totals. `reporting` uses nothing of `expense`, and takes categories as their codes. The `user` module asks it for the number of a user's expenses.
 - Results are not cached, so changes show immediately (EXP-9). The index should make this fast enough, and the PERF-1 test confirms it.
 - **Comparison:** the current month keeps all its days so far, 1 to today's day number. Only the other month is limited, to the same day number or its length if that is shorter (ANA-4). So on 31 March, 1-31 March is compared with 1-28 February, or 1-29 in a leap year. Past months are compared in full. The API returns the actual dates for the label.
