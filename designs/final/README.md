@@ -75,6 +75,8 @@ The pictures are made from the mockup. After changing the mockup, take them agai
 
 The delete screen also shows the masked email address, and after a failed try a message, usually with "Retry". Neither has a picture.
 
+**Added while building the trend:** the month is chosen in a bottom sheet with a year between two arrows and its twelve months; months to come are grey and cannot be tapped. When an amount does not fit a day of the calendar, such as with large text, the days up to today are a list with their shade and exact amount. A month's bar goes under its name and amount when little room is left beside them. The calendar shortens amounts to `k`, `L` and `Cr`, and TalkBack reads the exact ones. Neither the sheet nor the list has a picture.
+
 ## Not designed yet
 
 Decide these when building the screen they belong to:
