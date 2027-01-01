@@ -27,7 +27,7 @@ The pictures are made from the mockup. After changing the mockup, take them agai
 - **Shapes:** controls have 8 dp corners. Only stones, avatars, category icons and the add button are pebble-shaped.
 - **Amounts:** Indian grouping, paise hidden when zero. In the largest amounts, paise are smaller.
 - **Stones:** on Home there is one stone per category, largest at the bottom. Width follows the square root of the amount, so small categories stay visible. `TONE` in `screens.js` gives each category its stone colour. Insurance and Education are not in it: the app gives Insurance the second tone (`s2`), with a shield icon, and Education the third (`s3`), with a graduation cap.
-- **Bottom bar:** until Analysis and Chat exist, it has only Home, + and Expenses, and the app opens on Home. The avatar opens Profile, which has "Log out". The Admin row of `profile` waits for R2.
+- **Bottom bar:** until Chat exists, it has only Home, Expenses, + and Analysis, and the app opens on Home. The words of the bar grow with the font size only up to 18 dp, or "Expenses" would break. The avatar opens Profile, which has "Log out". The Admin row of `profile` waits for R2.
 - **Home:** a tap on the period opens a sheet with the current and previous week, month and year, "All time" and a custom date range. The arrows step further back. "All time" and a custom range have none, and "All time" is titled by its name. A row of the pile is at least 48 dp high, so that it can be tapped. With many categories, the largest stone at the bottom is below the fold until the user scrolls. An empty period says "No expenses in this period"; the picture `empty.png` shows a single day.
 - **Search:** a field above the period and categories, with a search icon, the hint "Search descriptions" and, with text, a cross that clears it. The focused field has a 2 dp outline in the colour of the main buttons. Nothing found names the period and offers "Search all time" and "Clear search". While the keyboard is open, the list ends above it and the bottom bar is left out.
 - **Expense list:** the total on each day's header is the server's. An empty result without a search shows a short message, with "Clear filters" unless the list already shows the current month and all categories.
@@ -35,6 +35,8 @@ The pictures are made from the mockup. After changing the mockup, take them agai
 - **Loading** is a spinner.
 - **Edit expense:** deleting, a failed delete with "Retry", an expense deleted elsewhere, loading and a load that failed have no picture. The amounts under the bill go under each other when they do not fit side by side, and a long category name goes below its label.
 - **Add expense:** the category is chosen in a bottom sheet of the 13 categories with their icons. The mockup does not draw Education. Prepaid card, which the mockup does not draw, is a third row of the payment modes.
+- **Analysis:** only the tabs that are built are shown, so at first Breakdown alone. The period is chosen in a bottom sheet with the periods of the expense list, and the view in a bottom sheet with "My expenses" and "Total paid"; neither has a picture. "All time" is titled by its name instead of its days. An empty period says "No expenses in this period", and a view whose total is ₹0 says that no category has an amount. Both, loading and a load that failed have no picture. With large text the period and view go under each other and scroll with the rest.
+- **Comparison:** the month, which the picture does not draw, has a button of its own across the bar, above "With November" and the view. It opens the panel of months of the trend, and a new month starts with the month before it. "With November" opens a sheet with the month before and the same month of each earlier year that the server offers, such as "With December 2025". The columns of the same month in two years have their years. With no earlier data, the screen shows the month's days, its total and "No earlier data" in place of the change and the table. When the columns leave too little room for the category names, such as with large text or crores, each category's amounts and change go under its name, each with its title. The sheet and the screen without earlier data have no picture.
 - **Payment modes:** the app says "Net banking", as the specification does. The mockup and its pictures still say "Bank transfer".
 
 ## Screens
@@ -75,8 +77,4 @@ The pictures are made from the mockup. After changing the mockup, take them agai
 
 The delete screen also shows the masked email address, and after a failed try a message, usually with "Retry". Neither has a picture.
 
-## Not designed yet
-
-Decide these when building the screen they belong to:
-
-- "No earlier data" in the comparison
+**Added while building the trend:** the month is chosen in a bottom sheet with a year between two arrows and its twelve months; months to come are grey and cannot be tapped. When an amount does not fit a day of the calendar, such as with large text, the days up to today are a list with their shade and exact amount. A month's bar goes under its name and amount when little room is left beside them. The calendar shortens amounts to `k`, `L` and `Cr`, and TalkBack reads the exact ones. Neither the sheet nor the list has a picture.
