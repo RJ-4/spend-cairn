@@ -723,7 +723,7 @@ Text in expenses could try to give the AI instructions. The protection does not 
 - Amounts are converted between text and `BigDecimal`, never through floating-point numbers. The app repeats the server's checks for quick feedback, but the server decides.
 - A typed or pasted amount may have spaces around it, a rupee sign in front, commas among the rupees and at most 2 decimals, up to ₹10,00,00,000. Anything else is refused with a reason, also a space after the sign. Commas are not checked for their place, so `12,50` is read as 1,250. Whether 0 is allowed is the form's rule. Patterns name digits as `[0-9]`, because Android's `\d` also matches digits of other scripts.
 - The real version allows only HTTPS. The test version may also use plain HTTP, but only to your PC. The server address is fixed when the APK is built, so changing it needs a new APK. The address is reserved in AWS, so it survives a server rebuild. It is given to the build as a Gradle property that is kept on the PC, so it is not in Git.
-- Until the app has its own signing key (plan step 5.6), the real version is signed with the PC's debug key, and only the owner's phone gets it.
+- The real version is signed with the app's own key, which is on the owner's PC with two backups and never in Git. A build without it, as in CI, is unsigned ([decision 0024](decisions/0024-the-app-signing-key.md)).
 - From Android 17, reaching your PC over the local network needs the "nearby devices" permission. Only the test version declares and asks for it.
 - The APK contains no secrets, because anyone can open an APK and read it.
 - A test version of the app uses the server on your PC and can be installed next to the real one.
