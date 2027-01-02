@@ -293,7 +293,7 @@ JSON over HTTPS under `/api/v1`. Amounts are rupees as text with at most 2 decim
 | `GET /notice` | The current privacy notice. Needs no login. |
 | `PATCH /me`, `DELETE /me` | Change the display name, delete the account |
 | `POST /me/notice-acceptance` | Accept the privacy notice |
-| `GET /expenses` | List and totals. Filters: period, dates, categories, cursor |
+| `GET /expenses` | List and totals. Filters: period, dates, categories, search. Order: sort. Pages: cursor |
 | `POST /expenses` | Add |
 | `GET`, `PATCH`, `DELETE /expenses/{id}` | View, edit, delete |
 | `GET /reports/summary` | Home screen: totals and categories |
@@ -450,7 +450,7 @@ A `PATCH` is checked in this order, and the first failure is the answer. A body 
 - **Lost reply:** an edit that was saved but whose reply was lost is refused with 409 when sent again, because the version has moved on.
 - **Safe answers:** as for adding, also with an unusual `Accept` header.
 
-**The expense list** (LIST-2 to LIST-6)
+**The expense list** (LIST-2 to LIST-7)
 
 `GET /expenses` needs a session and the accepted privacy notice. It takes these query parameters:
 
@@ -460,24 +460,34 @@ A `PATCH` is checked in this order, and the first failure is the answer. A body 
 | `from`, `to` | `yyyy-MM-dd`, both included, `from` not after `to`. Both are required with `CUSTOM` and refused otherwise. | |
 | `category` | A category code. It can be repeated, and then any of them matches. | All categories |
 | `search` | Up to 200 characters. Every word must be in the description, in any order, ignoring capitals. `%` and `_` are ordinary characters. Text the database cannot store is refused. | No search, as when it is blank |
-| `cursor` | The `nextCursor` of the previous answer | The first page |
+| `sort` | `NEWEST`, `OLDEST`, `AMOUNT_HIGH` or `AMOUNT_LOW` (LIST-7) | `NEWEST`, so that an older app gets the list as before |
+| `cursor` | The `nextCursor` of the previous answer, asked for with the same `sort` | The first page |
 
 The answer is 200:
 
 - `from`, `to`: the dates of the period.
 - **Matching:** an expense matches its period, categories and search. The page, `totals` and `days` use the same condition ([decision 0023](decisions/0023-search-by-words.md)).
-- `totals`: `myExpenseAmount`, `totalPaidAmount` and `pendingBackAmount` of **all** matching expenses, on every page. They are `"0.00"` when nothing matches.
+- `totals`: `myExpenseAmount`, `totalPaidAmount` and `pendingBackAmount` of **all** matching expenses, on every page, the same for every order. They are `"0.00"` when nothing matches.
 - `expenses`: up to 30, each with the same fields as when adding.
-- `days`: for each expense date on this page, newest first, its `date` and `myExpenseAmount` (LIST-5). The amount covers all matching expenses of that date, also those on other pages. It is `[]` when nothing matches. The app shows it and adds nothing up. An older app ignores the field.
+- `days`: with `NEWEST` and `OLDEST`, for each expense date on this page, always the newest first, also with `OLDEST`, its `date` and `myExpenseAmount` (LIST-5). The amount covers all matching expenses of that date, also those on other pages. With `AMOUNT_HIGH` and `AMOUNT_LOW`, and when nothing matches, it is `[]`. The app finds each day's total by its date, shows it and adds nothing up. An older app ignores the field.
 - `nextCursor`: text for the next page, or `null` when there is no more.
 
-- **Order:** the newest expense date first. On one date, the most recently added first.
-- **Pages** continue after the last expense of the page before, not after a count. So adding or deleting an expense while the user scrolls repeats or skips no other one. An expense whose date is edited meanwhile can be seen twice or missed until the list is loaded again.
+- **Order,** by `sort`. The amount is `myExpenseAmount`, compared as an exact decimal. The ID decides between expenses that are equal in everything before it.
+
+  | `sort` | Order |
+  |---|---|
+  | `NEWEST` | The newest expense date first. On one date, the most recently added first. |
+  | `OLDEST` | The exact reverse of `NEWEST` |
+  | `AMOUNT_HIGH` | The highest amount first. Equal amounts as in `NEWEST`. |
+  | `AMOUNT_LOW` | The lowest amount first. Equal amounts as in `NEWEST`. |
+
+- **The cursor** is opaque to the app. One from an order by date used with an order by amount, or the other way round, gives 400 `INVALID_REQUEST`.
+- **Pages** continue after the last expense of the page before, not after a count. So adding or deleting an expense while the user scrolls repeats or skips no other one. An expense whose date is edited meanwhile, or in the orders by amount its amount, can be seen twice or missed until the list is loaded again.
 - **Later pages:** the period is worked out again for each request, so it moves on at midnight in India. The app therefore asks for later pages with `period=CUSTOM` and the `from` and `to` of the first answer.
 - **Refusals:** a wrong value, a wrong combination, a parameter other than `category` sent twice, or an address that cannot be read gives 400 `INVALID_REQUEST`, with a fixed text. Unknown parameters are ignored.
 - **One moment:** the totals, the page and the day totals are read in separate transactions, so a change made between them can show in only some of them, for that answer. A date whose expenses were all deleted in between has no entry in `days`.
 
-The reasons for the pages and for the modules are in [decision 0014](decisions/0014-the-expense-list.md).
+The reasons for the pages and for the modules are in [decision 0014](decisions/0014-the-expense-list.md), and for the orders in [decision 0025](decisions/0025-sort-the-expense-list.md). The orders need no migration.
 
 **The home summary** (HOME-1 to HOME-4, HOME-6, MON-10)
 
@@ -761,6 +771,9 @@ Text in expenses could try to give the AI instructions. The protection does not 
 
 - Every save, edit or delete makes the home, list and analysis data reload. So does one whose outcome is unknown, such as after a lost answer. A started save, edit or delete is finished even if its screen closes.
 - Home and the list also load again when the app comes back on another day in India. In both, a newer request cancels the older one, so a late answer never replaces a newer one. An expense that a later page sends again is shown once. After a change, the list starts again from the first page.
+- **Order of the list** (LIST-7): a square button beside the search field opens a menu of the four orders, with a tick on the current one. The button is filled when the order is not Newest first, and TalkBack says the current order, such as "Sort: Newest first". Changing the order loads the first page again and shows it from the top. The order stays when the period, categories or search change, and also through "Clear filters", "Clear" on the filter screen and a tap on a stone on Home. It is kept in the saved state, unlike the filter, so it survives the end of the process, logout resets it, and it is not stored otherwise. The app sends it with every page.
+- The orders by date have the day headings, the oldest day first with Oldest first, and a day split over two pages has one heading. The orders by amount have none: each row's second line starts with its date, with the year when it is not the current one, and TalkBack reads it.
+- A backend without `sort` ignores it and answers newest first, so the backend is deployed before the app that sends it is installed.
 - The account is deleted only after `DELETE` is typed, and the word is not saved. The app sends the request with the token of its own session, and does nothing if the phone holds another one. After a 204 or a 401 it forgets everything, as at logout, and the login screen says once that the account is deleted, or after a 401 that it may be and that logging in again makes a new, empty one. A refusal before anything was done (429, 426 or `NOTICE_REQUIRED`) deletes nothing: 429 says so, and the other two show their own screen. After any other failure the app asks `GET /me`, and says "not deleted" only when the server answered with its own error code and `GET /me` succeeds. If an earlier try is still unknown, a refusal does not change that. Otherwise it keeps the outcome as unknown, also over a restart, says that the account may be deleted, and offers Retry, which deletes.
 - A tap on the avatar opens Profile over Home or the list, which keep their state. The name is changed on a screen of its own. After a save whose outcome is unknown, the profile is loaded again when that screen closes. Whether Profile is open, and the typed name, are in the saved state that logout empties.
 - Home, the list and the expense form are switched by a plain state, without a navigation library. A tap on a stone on Home gives the list its filter.
