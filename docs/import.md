@@ -4,7 +4,7 @@ A one-time import for one user ([decision 0022](decisions/0022-import-from-csv.m
 
 **The CSV and the SQL file hold personal data.** Keep both outside the repositories, never paste them or the totals into a chat or an issue, and delete the SQL file when you are done.
 
-**Run it again only with care:** it deletes what was added in the app within the range. For a later run, give an earlier `--last-date`.
+**Run it again only with care:** it deletes what was added in the app within the range. For a later run, give an earlier `--last-date`. It also removes every expense in the range from its collections, because it deletes the expenses and inserts them as new ones. The collections stay. Only restoring the backup brings back what was in them.
 
 ## The CSV
 
