@@ -149,7 +149,7 @@ spend-cairn/               shared repository
 
 **Because the repositories are public,** they must never contain passwords, keys, the app's signing key, the server's address, database backups, or real names, email addresses or expenses. Only the code and documents are public. The app itself is still shared only with family and friends.
 
-Backend modules: `auth`, `user`, `expense`, `reporting`, `ai` (redaction, limits, categorization), `chat`, `admin`, `common`. A module shows the others only its root package and the packages it marks for them. A Spring Modulith test checks this ([decision 0012](decisions/0012-packages-by-layer-and-module-check.md)).
+Backend modules: `auth`, `user`, `expense`, `reporting`, `collection`, `ai` (redaction, limits, categorization), `chat`, `admin`, `common`. A module shows the others only its root package and the packages it marks for them. A Spring Modulith test checks this ([decision 0012](decisions/0012-packages-by-layer-and-module-check.md)).
 
 **Layers:** each layer calls only the one below it.
 
@@ -246,6 +246,33 @@ Amounts are exact decimals in rupees, and the column names do not name a currenc
 
 `CHECK` constraints also limit every text code to its allowed values. They are left out here for brevity. So a new value, such as a new category, needs a new migration. For a category it changes two constraints, those of `category` and `ai_category`.
 
+**Collections** (`V6__collections.sql`):
+
+```sql
+ALTER TABLE expense ADD CONSTRAINT expense_id_user UNIQUE (id, user_id);
+
+CREATE TABLE collection (
+  id         uuid PRIMARY KEY,              -- created by the app, so a retry creates one
+  user_id    uuid NOT NULL REFERENCES app_user ON DELETE CASCADE,
+  name       varchar(50) NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT collection_id_user UNIQUE (id, user_id)
+);
+CREATE UNIQUE INDEX collection_user_name ON collection (user_id, lower(name));
+
+CREATE TABLE collection_expense (
+  collection_id uuid NOT NULL,
+  expense_id    uuid NOT NULL,
+  user_id       uuid NOT NULL REFERENCES app_user ON DELETE CASCADE,
+  PRIMARY KEY (collection_id, expense_id),
+  FOREIGN KEY (collection_id, user_id) REFERENCES collection (id, user_id) ON DELETE CASCADE,
+  FOREIGN KEY (expense_id, user_id) REFERENCES expense (id, user_id) ON DELETE CASCADE
+);
+CREATE INDEX ON collection_expense (expense_id);
+```
+
+Both tables have row-level security like `expense`. The foreign keys include `user_id`, because PostgreSQL checks a foreign key without row security: without it, one user's expense could join another's collection. The previous backend does not know these tables and still runs, with one limit. Its insert of an expense says `ON CONFLICT (id)`, and the new unique `(id, user_id)` is another constraint. So a backend rolled back to that version can answer 500 to one of two identical expense adds that arrive at the same moment. One expense is stored, and a retry gets 200. We accept this.
+
 | Other table | Purpose |
 |---|---|
 | `admin_action` | Who, what, whom and when. The application can only insert and read. Stores the target's ID, not their name. |
@@ -258,7 +285,7 @@ Amounts are exact decimals in rupees, and the column names do not name a currenc
 There are two independent layers, so one mistake does not expose data:
 
 1. **Application:** every expense query includes the user ID from the session.
-2. **Database:** row-level security on `expense` and `ai_usage_daily`. Each transaction sets the current user, and PostgreSQL hides all other rows. If no user is set, no rows are returned.
+2. **Database:** row-level security on `expense`, `collection`, `collection_expense` and `ai_usage_daily`. Each transaction sets the current user, and PostgreSQL hides all other rows. If no user is set, no rows are returned.
 
 ```sql
 ALTER TABLE expense ENABLE ROW LEVEL SECURITY;
@@ -293,9 +320,12 @@ JSON over HTTPS under `/api/v1`. Amounts are rupees as text with at most 2 decim
 | `GET /notice` | The current privacy notice. Needs no login. |
 | `PATCH /me`, `DELETE /me` | Change the display name, delete the account |
 | `POST /me/notice-acceptance` | Accept the privacy notice |
-| `GET /expenses` | List and totals. Filters: period, dates, categories, search. Order: sort. Pages: cursor |
+| `GET /expenses` | List and totals. Filters: period, dates, `back`, categories, search, collection. Order: sort. Pages: cursor |
 | `POST /expenses` | Add |
 | `GET`, `PATCH`, `DELETE /expenses/{id}` | View, edit, delete |
+| `GET`, `POST /collections` | List, add |
+| `GET`, `PATCH`, `DELETE /collections/{id}` | View, rename, delete |
+| `PUT`, `DELETE /collections/{id}/expenses/{expenseId}` | Put an expense in, take it out |
 | `GET /reports/summary` | Home screen: totals and categories |
 | `GET /reports/breakdown`, `/trend`, `/comparison` | Analysis screen |
 | `POST /chat/messages` | Send a message. The reply is streamed. |
@@ -458,6 +488,8 @@ A `PATCH` is checked in this order, and the first failure is the answer. A body 
 |---|---|---|
 | `period` | `CURRENT_MONTH`, `PREVIOUS_MONTH`, `CURRENT_YEAR`, `LAST_YEAR` (the app's "Previous year"), `ALL_TIME` (from 1900-01-01, the earliest date of an expense, to today), `CUSTOM`, or `WEEK` for Home, as in spec section 3.3 | `CURRENT_MONTH` |
 | `from`, `to` | `yyyy-MM-dd`, both included, `from` not after `to`. Both are required with `CUSTOM` and refused otherwise. | |
+| `back` | As in the home summary below: how many weeks, months or years before the current one | `0` |
+| `collection` | The ID of a collection. Only its expenses match. One that is not the user's is 404 `NOT_FOUND`. | All expenses |
 | `category` | A category code. It can be repeated, and then any of them matches. | All categories |
 | `search` | Up to 200 characters. Every word must be in the description, in any order, ignoring capitals. `%` and `_` are ordinary characters. Text the database cannot store is refused. | No search, as when it is blank |
 | `sort` | `NEWEST`, `OLDEST`, `AMOUNT_HIGH` or `AMOUNT_LOW` (LIST-7) | `NEWEST`, so that an older app gets the list as before |
@@ -466,7 +498,7 @@ A `PATCH` is checked in this order, and the first failure is the answer. A body 
 The answer is 200:
 
 - `from`, `to`: the dates of the period.
-- **Matching:** an expense matches its period, categories and search. The page, `totals` and `days` use the same condition ([decision 0023](decisions/0023-search-by-words.md)).
+- **Matching:** an expense matches its period, categories, search and collection. The page, `totals` and `days` use the same condition ([decision 0023](decisions/0023-search-by-words.md)).
 - `totals`: `myExpenseAmount`, `totalPaidAmount` and `pendingBackAmount` of **all** matching expenses, on every page, the same for every order. They are `"0.00"` when nothing matches.
 - `expenses`: up to 30, each with the same fields as when adding.
 - `days`: with `NEWEST` and `OLDEST`, for each expense date on this page, always the newest first, also with `OLDEST`, its `date` and `myExpenseAmount` (LIST-5). The amount covers all matching expenses of that date, also those on other pages. With `AMOUNT_HIGH` and `AMOUNT_LOW`, and when nothing matches, it is `[]`. The app finds each day's total by its date, shows it and adds nothing up. An older app ignores the field.
@@ -508,7 +540,7 @@ The answer is 200:
 
 Refusals are as for the list, also for a `back` that is wrong or sent twice.
 
-The list has no `back`. To open it for a period that it cannot name, the app asks with `period=CUSTOM` and the summary's `from` and `to`. "All time" it can name, so the app asks for `ALL_TIME`, also after midnight.
+An app before 0.2.0 sends the list no `back`: to open it for a period that it cannot name, it asks with `period=CUSTOM` and the summary's `from` and `to`. "All time" it can name, so the app asks for `ALL_TIME`, also after midnight.
 
 The reasons for one answer with both views, and for `back`, are in [decision 0019](decisions/0019-the-home-summary.md).
 
@@ -561,6 +593,61 @@ The answer is 200:
 - `myExpenses` and `totalPaid` (ANA-6): each has `total`, `withTotal`, `change`, `percentage` and `categories`, whose entries have a `category`, `amount`, `withAmount`, `change` and `percentage`.
 
 `change` is the amount less the other one, with a `-` if negative. `percentage` is the change as a share of the other amount, as text with one decimal, rounded half up, or `null` if that amount is 0 (ANA-5). A view lists the categories that are not 0 on one of its two sides: the largest amount first, then the largest other amount, then by code. A value that breaks a rule, or is sent twice, answers 400 `INVALID_REQUEST`.
+
+**Collections** (COL-1 to COL-12)
+
+All need a session and the accepted privacy notice. Only this user's collections exist for a request: another user's is 404 `NOT_FOUND`, as one that does not exist.
+
+| Request | Answer |
+|---|---|
+| `POST /collections` `{"id": "<UUID>", "name": "…"}` | 201 with the collection |
+| The `id` of a collection of this user, with the same name | 200 with it. Nothing changes. |
+| An `id` that is taken otherwise, by this user or another | 409 `COLLECTION_ID_CONFLICT` |
+| A name that another collection of this user has, ignoring capitals | 409 `COLLECTION_NAME_USED` |
+| A name that breaks a rule of COL-1, or has a control character, NUL or half a surrogate pair. An `id` that is missing or no UUID. | 400 `INVALID_COLLECTION`, with `errors.name` or `errors.id` |
+| A 201st collection | 409 `COLLECTION_LIMIT` |
+| `PATCH /collections/{id}` `{"name": "…"}` | 200 with the collection. The same refusals of a name. Without a version: the last rename wins. |
+| `DELETE /collections/{id}` | 204. Its expenses stay. |
+| `PUT /collections/{id}/expenses/{expenseId}`, no body | 200 `{"expenseCount": 5, "myExpenseAmount": "4600.00"}` of the collection. Also when the expense is already in it. |
+| `DELETE` of the same address | The same answer. Also when the expense is not in it. |
+| Either, with a collection or expense that is not this user's | 404 `NOT_FOUND` |
+
+These two do not change the expense or its `version`.
+
+`GET /collections/{id}`, and the answers of `POST` and `PATCH`, are 200 or 201 with:
+
+```json
+{"id": "…", "name": "Mumbai trip", "expenseCount": 13, "firstDate": "2026-10-12", "lastDate": "2026-11-23",
+ "totals": {"myExpenseAmount": "21015.00", "totalPaidAmount": "34930.00", "pendingBackAmount": "8175.00"},
+ "categories": [{"category": "TRAVEL", "amount": "12490.00"}]}
+```
+
+`firstDate` and `lastDate` are `null` without expenses. `categories` is the My expenses view, ordered as in the home summary, without a category of 0. The app shows the expenses with `GET /expenses?collection={id}&period=ALL_TIME`.
+
+`GET /collections` takes:
+
+| Parameter | Rule | If not sent |
+|---|---|---|
+| `period` | `CURRENT_YEAR`, `CUSTOM` or `ALL_TIME` | `ALL_TIME` |
+| `from`, `to`, `back` | As for the list and the summary | |
+| `sort` | `NEWEST`, `OLDEST`, `AMOUNT_HIGH` or `AMOUNT_LOW` | `NEWEST` |
+| `search` | As the search of the list, over the name (COL-9) | No search |
+
+```json
+{"from": "2026-01-01", "to": "2026-12-23", "count": 5, "sectioned": false, "expenseYears": [2026, 2025],
+ "sections": [{"year": null, "collections": [
+   {"id": "…", "name": "Kitchen repair", "expenseCount": 6, "firstDate": "2025-12-12",
+    "lastDate": "2026-08-19", "myExpenseAmount": "27900.00", "periodMyExpenseAmount": "21400.00"}]}]}
+```
+
+- `count`: the collections in all sections. Without any, `sections` is `[]`.
+- `sectioned` is true with `ALL_TIME` and an order by date. Then each section has the `year` of the `lastDate` of its collections, and a first section with `year` `null` holds the empty ones. Otherwise there is one section, with `year` `null`, and with `ALL_TIME` the empty ones come first in it.
+- `periodMyExpenseAmount`: the total of the expenses in the period, if the collection has others outside it, otherwise `null`.
+- **Order:** `NEWEST` by `lastDate`, the newest first, and `OLDEST` the other way round. The orders by amount use `myExpenseAmount`, and equal amounts are newest first. Empty and equal ones: the one created last first, then by ID.
+- `expenseYears`: the years with an expense in any collection of the user, newest first, whatever the period and search, for the panel of periods.
+- The list has no pages, because a user has at most 200.
+
+**An expense's collections.** Adding and editing take an optional `collectionIds`, an array of the collections that the expense is in afterwards. Not sent or `null`: unchanged, and on adding, none. `[]`: none. One that is not this user's, or more than 200, is 400 `INVALID_EXPENSE` with `errors.collectionIds`. An edit that sends it raises `version`, also when nothing else changed (EXP-7). A retried add compares it only when it is sent, as a set. Every expense in an answer has `collections`, a list of `id` and `name`, by name.
 
 **Behaviour to note**
 - **Adding:** the app creates the expense ID, so a double tap or a retry creates one expense. A retry with other values is refused, so that a correction is not lost without a word.
@@ -634,9 +721,9 @@ Steps 1 to 5 and 7 are built. They apply to every path under `/api/`, and not to
 
 ## 6. Expenses and reporting
 
-- `PeriodResolver` turns a period name, and for the home summary how far back, into two dates, following spec section 3.3. It uses a clock set to India time that tests can replace.
-- `ReportingService` is the only code that adds up expenses. It takes a user, a date range, categories and the words of a search, and gives the three totals of the list, and for the dates of a page the My expenses total of each day (LIST-5). For the home screen it also gives the amount of each category, in both views: My expenses and Total paid. It also gives the breakdown: in both views the total, and each category's amount and percentage, from the same category totals as the home summary (MON-10).
-- Both are in the `reporting` module, with its SQL. The `expense` module lists the expenses and asks `reporting` for the period and the totals. `reporting` uses nothing of `expense`, and takes categories as their codes. The `user` module asks it for the number of a user's expenses.
+- `PeriodResolver` turns a period name, and for the home summary, the expense list and the collections how far back, into two dates, following spec section 3.3. It uses a clock set to India time that tests can replace.
+- `ReportingService` is the only code that adds up expenses. It takes a user, a date range, categories and the words of a search, and gives the three totals of the list, and for the dates of a page the My expenses total of each day (LIST-5). For the home screen it also gives the amount of each category, in both views: My expenses and Total paid. It also gives the breakdown: in both views the total, and each category's amount and percentage, from the same category totals as the home summary (MON-10). It also adds up the expenses of collections, for their list and for one collection.
+- Both are in the `reporting` module, with its SQL. The `expense` module lists the expenses and asks `reporting` for the period and the totals. `reporting` uses nothing of `expense`, and takes categories as their codes. The `user` module asks it for the number of a user's expenses. `expense` uses `collection`, which uses `reporting`. `collection` reads the expense table by SQL and uses no code of `expense`.
 - Results are not cached, so changes show immediately (EXP-9). The index should make this fast enough, and the PERF-1 test confirms it.
 - **Comparison:** the current month keeps all its days so far, 1 to today's day number. Only the other month is limited, to the same day number or its length if that is shorter (ANA-4). So on 31 March, 1-31 March is compared with 1-28 February, or 1-29 in a leap year. Past months are compared in full. The API returns the actual dates for the label.
 - **Trend:** `ReportingService` adds up each day of the chosen month's year in one query, so that the days, months and totals are of the same moment, and fills missing days and months with zero.
@@ -765,19 +852,23 @@ Text in expenses could try to give the AI instructions. The protection does not 
 |---|---|
 | Login, privacy notice, home, expense list, expense form, profile, update required | R1 |
 | Analysis, admin screens, maintenance message | R2 |
+| Collections | R1 |
+| Chat, until R4 only "Coming soon" | R1 |
 | Chat | R4 |
 
 **Structure:** each screen has a Compose UI and a ViewModel that holds its state. ViewModels get data from repositories, which call the API. There is no local database.
 
 - Every save, edit or delete makes the home, list and analysis data reload. So does one whose outcome is unknown, such as after a lost answer. A started save, edit or delete is finished even if its screen closes.
 - Home and the list also load again when the app comes back on another day in India. In both, a newer request cancels the older one, so a late answer never replaces a newer one. An expense that a later page sends again is shown once. After a change, the list starts again from the first page.
-- **Order of the list** (LIST-7): a square button beside the search field opens a menu of the four orders, with a tick on the current one. The button is filled when the order is not Newest first, and TalkBack says the current order, such as "Sort: Newest first". Changing the order loads the first page again and shows it from the top. The order stays when the period, categories or search change, and also through "Clear filters", "Clear" on the filter screen and a tap on a stone on Home. It is kept in the saved state, unlike the filter, so it survives the end of the process, logout resets it, and it is not stored otherwise. The app sends it with every page.
+- **Order of the list** (LIST-7): the order is shown beside the categories, in the row below the period. It opens a panel of the four orders, with a tick on the current one, and TalkBack says the current order, such as "Sort: Newest first". Changing the order loads the first page again and shows it from the top. The order stays when the period, categories or search change, and also through "Clear filters", "Clear" on the filter screen and a tap on a stone on Home. It is kept in the saved state, unlike the filter, so it survives the end of the process, logout resets it, and it is not stored otherwise. The app sends it with every page.
 - The orders by date have the day headings, the oldest day first with Oldest first, and a day split over two pages has one heading. The orders by amount have none: each row's second line starts with its date, with the year when it is not the current one, and TalkBack reads it.
 - A backend without `sort` ignores it and answers newest first, so the backend is deployed before the app that sends it is installed.
+- **Periods** (HOME-1, LIST-1, COL-5): Home, the list and Collections have the same bar and panel. A month or year is sent as `CURRENT_MONTH` or `CURRENT_YEAR` with `back`, so the server works out the days.
+- **Collections:** the app adds nothing up. Totals, the parts in a period, the sections and the order come from the server. A change to a collection reloads what shows collections, as a change to an expense does.
 - The account is deleted only after `DELETE` is typed, and the word is not saved. The app sends the request with the token of its own session, and does nothing if the phone holds another one. After a 204 or a 401 it forgets everything, as at logout, and the login screen says once that the account is deleted, or after a 401 that it may be and that logging in again makes a new, empty one. A refusal before anything was done (429, 426 or `NOTICE_REQUIRED`) deletes nothing: 429 says so, and the other two show their own screen. After any other failure the app asks `GET /me`, and says "not deleted" only when the server answered with its own error code and `GET /me` succeeds. If an earlier try is still unknown, a refusal does not change that. Otherwise it keeps the outcome as unknown, also over a restart, says that the account may be deleted, and offers Retry, which deletes.
 - A tap on the avatar opens Profile over Home or the list, which keep their state. The name is changed on a screen of its own. After a save whose outcome is unknown, the profile is loaded again when that screen closes. Whether Profile is open, and the typed name, are in the saved state that logout empties.
 - Home, the list and the expense form are switched by a plain state, without a navigation library. A tap on a stone on Home gives the list its filter.
-- Home asks the server for one summary with both views, so that the switch needs no new request. The app sorts, adds up and dates nothing on Home. An arrow tapped on a new day only loads the same choice again, which may now be other days, because `back` is counted from today.
+- Home asks the server for one summary with both views, so that the switch needs no new request. The app sorts, adds up and dates nothing on Home. `back` is counted from today, so on a new day the app counts it again before it asks: a month or year chosen by name stays the same one, and the current one stays the current one. The list and Collections do the same. An arrow tapped on a new day only loads the shown choice again.
 - What the signed-in screens hold is dropped when the user is no longer in. Typed text and the chosen tab, which must survive the end of the process, are in saved state that the session holds, which logout empties. What else those screens save for that case, such as the open form, is filed under a random ID of the session, kept in the same saved state, so that the next account gets none of it. The repository reports an ended session, a new privacy notice and a too old app, so those screens do nothing about them.
 - The expense form makes one ID and keeps it with what was typed (EXP-10). If the server says the ID is stored with other values, the app saves the typed values as an edit ([decision 0013](decisions/0013-retry-with-changed-values.md)). The form cannot be closed while it saves. "My expense" in the form is a preview worked out on the phone, and the server's values are what is stored.
 - A tap on a list row opens the same form. On a stored expense the amount paid does not follow the bill. A save sends the version and only the changed fields, and the category only when the user changed it. Deleting an expense that is already gone is no error.

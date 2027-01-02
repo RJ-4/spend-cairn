@@ -100,7 +100,7 @@ None of these block the plan.
 
 | Period | Meaning | Example |
 |---|---|---|
-| Week | Monday to Sunday **[A]** | 21-27 Dec 2026 |
+| Week | Monday to Sunday **[A]**. Only app versions before 0.2.0 offer it. | 21-27 Dec 2026 |
 | Current month | From the 1st of this month | 1-23 Dec 2026 |
 | Previous month | The whole calendar month before this one | 1-30 Nov 2026 |
 | Current year | From 1 January | 1 Jan - 23 Dec 2026 |
@@ -144,7 +144,7 @@ An expense date cannot be in the future **[A]**.
 
 | ID | Requirement | Release |
 |---|---|---|
-| HOME-1 | Opens on the current month. The user can choose the current or previous week, month or calendar year, all time, or a custom date range, and move back and forward by one week, month or year, but not into the future. "All time" and a custom range have no previous or next **[New: previous and next]**. | R1 |
+| HOME-1 | Opens on the current month. The user can choose any month or calendar year up to the current one, all time, or a custom date range, and move back and forward by one month or year, but not into the future. "All time" and a custom range have no previous or next **[Changed: no weeks]**. | R1 |
 | HOME-2 | "My expenses" is the main number. "Total paid" and "Pending back" for the period appear below it in smaller text. | R1 |
 | HOME-3 | One switch changes the main number and all widgets between "My expenses" and "Total paid". | R1 |
 | HOME-4 | Category widgets show the amount per category, largest first. Categories with no expenses are hidden **[New]**. | R1 |
@@ -187,12 +187,12 @@ Fixed categories: Groceries, Dining, Bills & recharges, Fuel & transport, Shoppi
 
 | ID | Requirement | Release |
 |---|---|---|
-| LIST-1 | Offers these periods of section 3.3: current month, previous month, current year, previous year, all time and custom dates. It opens on the current month **[New: default]**. | R1 |
+| LIST-1 | Offers a month, a calendar year, all time and custom dates. It opens on the current month **[New: default]**. A month and a year have previous and next, not into the future. The period has its own bar, with the categories and the order in a row below it. | R1 |
 | LIST-2 | Can be combined with one or more categories. | R1 |
 | LIST-3 | Shows My expenses, Total paid and Pending back for all matching expenses, not just the ones loaded so far. | R1 |
 | LIST-4 | Newest expense date first, unless another order is chosen (LIST-7). More items load on scrolling. | R1 |
 | LIST-5 | Each day in the list shows its My expenses total, over all matching expenses of that day, not just the ones loaded so far **[New]**. This applies to the orders by date. In the orders by amount, the list has no days, and each expense shows its date (LIST-7). | R1 |
-| LIST-6 | Can be searched by description, up to 200 characters: every word must be in it, in any order, ignoring capitals. It works together with the period and categories, and the totals of LIST-3 and LIST-5 cover only what matches. Choosing a period keeps the search; choosing a category on Home starts without one. When nothing matches, the app names the period and offers to search all time **[New]**. | R1 |
+| LIST-6 | Can be searched by description, up to 200 characters: every word must be in it, in any order, ignoring capitals. A search icon beside the profile button opens it, and the box covers the title. It works together with the period and categories, and the totals of LIST-3 and LIST-5 cover only what matches. Choosing a period keeps the search; choosing a category on Home starts without one. When nothing matches, the app names the period and offers to search all time **[New]**. | R1 |
 | LIST-7 | Can be sorted: Newest first (the default), Oldest first, Highest amount first or Lowest amount first. The amount is My expenses, the user's own share, not Total paid. Equal amounts are newest first. The order covers all matching expenses, not just the ones loaded so far, and does not change the totals of LIST-3. It stays when the period, categories or search change. The app opens on Newest first, and logout returns to it **[New]**. | R1 |
 
 ### 4.7 Analysis screen
@@ -210,7 +210,7 @@ Fixed categories: Groceries, Dining, Bills & recharges, Fuel & transport, Shoppi
 
 | ID | Requirement | Release |
 |---|---|---|
-| CHAT-1 | Visible and usable only when an admin has enabled it for the user. Turning it off takes effect on the next message. | R4 |
+| CHAT-1 | The Chat tab is in the bottom bar for everyone. Until chat is built it says "Coming soon". From R4, chat is usable only when an admin has enabled it for the user, and others see that it is not switched on for them. Turning it off takes effect on the next message **[Changed: the tab is for everyone]**. | R4 |
 | CHAT-2 | Text only. A message has up to 1,000 characters **[New]**. | R4 |
 | CHAT-3 | Can prepare one new expense, edit or deletion at a time **[A]**. If asked for several, it says so and starts with the first. | R4 |
 | CHAT-4 | Every change appears as a draft card with Confirm, Edit and Cancel. For an edit, the card shows old and new values. For a deletion, it shows the full expense. | R4 |
@@ -262,6 +262,27 @@ These are part of the same app and appear only for admins. The server checks adm
 | PROF-2 | The profile links to the privacy notice and shows the app version. | R1 |
 | PROF-3 | The user can delete their account by typing DELETE. Their data is removed from the live database and they are logged out. This frees one of the 10 places. | R1 |
 | PROF-4 | The owner can delete a blocked or unwanted account with a server-side script **[New]**. | R2 |
+
+---
+
+### 4.11 Collections
+
+A collection groups expenses across categories and months, such as a trip. The totals of this section use My expenses.
+
+| ID | Requirement | Release |
+|---|---|---|
+| COL-1 | A user can create a collection. It has only a name: 1-50 characters after spaces around it are removed. A user cannot have two with the same name, ignoring capitals. A user can have up to 200. | R1 |
+| COL-2 | An expense can be in several collections. A collection can be empty. Collections are private to their user. | R1 |
+| COL-3 | A collection can be renamed and deleted. Deleting it keeps its expenses. Deleting an expense removes it from its collections. | R1 |
+| COL-4 | The Expenses page has two tabs, Expenses and Collections. On Collections the + button adds a collection, and everywhere else it adds an expense. | R1 |
+| COL-5 | The periods of the list of collections are a year, custom dates and all time, which is the default. Only a year has arrows, and none into the future. | R1 |
+| COL-6 | A year or custom dates list every collection with an expense in them, with its full total. If only some of its expenses are in the period, their total is shown below, such as "₹21,400 in 2026". | R1 |
+| COL-7 | All time also lists empty collections, on top, as "No expenses yet". In the orders by date it separates the others by the year of their latest expense, with a count and no total. In the orders by amount it has no years. | R1 |
+| COL-8 | Order: Newest first (the default), Oldest first, Highest amount first or Lowest amount first. Newest and oldest go by the latest expense in the collection, not by when it was created. Amounts are the full totals. | R1 |
+| COL-9 | Collections can be searched by name: every word must be in it, in any order, ignoring capitals. The number of matches is shown. | R1 |
+| COL-10 | A collection shows its three totals, the My expenses amount of each category, and its expenses by day. A row names the other collections it is in. | R1 |
+| COL-11 | Expenses are chosen for a collection from the expense list, a month at a time by default, with its categories, order and search. Each tick is saved at once, and the collection's count and total are shown. | R1 |
+| COL-12 | On the expense form, Collections is inside the collapsed details, with "New collection". A change there is part of saving the expense. | R1 |
 
 ---
 
