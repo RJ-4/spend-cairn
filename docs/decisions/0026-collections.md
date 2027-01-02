@@ -16,5 +16,6 @@
 - Only `ReportingService` adds up, also for collections. The app shows what the server sends, including the total after each tick.
 - An expense's collections can be sent with the expense (`collectionIds`), so that the form saves everything at once and a retry creates one expense. An app that does not send them changes nothing.
 - Ticking on the choosing screen saves at once and does not raise the expense's `version`.
+- A backend rolled back to the previous version, with the new migration applied, can answer 500 to one of two identical expense adds that arrive at the same moment. Its insert says `ON CONFLICT (id)`, and the new unique `(id, user_id)` is another constraint. One expense is stored and a retry gets 200. We accept this.
 - At most 200 collections for a user, so the list needs no pages.
 - The privacy notice names collections, so everyone accepts version 3.
