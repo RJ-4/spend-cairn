@@ -31,7 +31,7 @@ services:
     networks: [web]
 
   api:
-    image: ${REGISTRY:?}/spend-cairn-api:0.1.11
+    image: ${REGISTRY:?}/spend-cairn-api:0.1.12
     restart: unless-stopped
     mem_limit: 700m
     environment:
