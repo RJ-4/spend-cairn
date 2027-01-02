@@ -56,7 +56,9 @@
 .ph .seg{display:grid;grid-template-columns:var(--c);gap:1px;background:var(--edge);border:1px solid var(--edge);border-radius:var(--r);overflow:hidden}
 .ph .seg>span{min-height:44px;display:flex;align-items:center;justify-content:center;gap:5px;text-align:center;font-size:14px;line-height:1.15;padding:0 4px;background:var(--bg)}
 .ph .seg .on{background:var(--act);color:var(--on);font-weight:600}
-.ph .find{display:flex;align-items:center;gap:10px;min-height:48px;margin:0 18px 10px;padding:0 13px;border:1px solid var(--edge);border-radius:var(--r);font-size:16px;color:var(--mute);flex:none}
+.ph .srch{display:flex;gap:8px;margin:0 18px 10px;flex:none}
+.ph .find{flex:1;min-width:0;display:flex;align-items:center;gap:10px;min-height:48px;padding:0 13px;border:1px solid var(--edge);border-radius:var(--r);font-size:16px;color:var(--mute)}
+.ph .sortb{width:48px;height:48px;display:grid;place-items:center;border:1px solid var(--edge);border-radius:var(--r);flex:none}
 .ph .fbar{display:flex;gap:1px;flex:none;background:var(--line);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .ph .fbar span{flex:1;display:flex;justify-content:space-between;align-items:center;min-height:46px;padding:2px 14px 0 18px;background:var(--soft);font-weight:600}
 .ph .tabs{display:flex;flex:none}

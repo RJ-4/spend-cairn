@@ -190,9 +190,10 @@ Fixed categories: Groceries, Dining, Bills & recharges, Fuel & transport, Shoppi
 | LIST-1 | Offers these periods of section 3.3: current month, previous month, current year, previous year, all time and custom dates. It opens on the current month **[New: default]**. | R1 |
 | LIST-2 | Can be combined with one or more categories. | R1 |
 | LIST-3 | Shows My expenses, Total paid and Pending back for all matching expenses, not just the ones loaded so far. | R1 |
-| LIST-4 | Newest expense date first. More items load on scrolling. | R1 |
-| LIST-5 | Each day in the list shows its My expenses total, over all matching expenses of that day, not just the ones loaded so far **[New]**. | R1 |
+| LIST-4 | Newest expense date first, unless another order is chosen (LIST-7). More items load on scrolling. | R1 |
+| LIST-5 | Each day in the list shows its My expenses total, over all matching expenses of that day, not just the ones loaded so far **[New]**. This applies to the orders by date. In the orders by amount, the list has no days, and each expense shows its date (LIST-7). | R1 |
 | LIST-6 | Can be searched by description, up to 200 characters: every word must be in it, in any order, ignoring capitals. It works together with the period and categories, and the totals of LIST-3 and LIST-5 cover only what matches. Choosing a period keeps the search; choosing a category on Home starts without one. When nothing matches, the app names the period and offers to search all time **[New]**. | R1 |
+| LIST-7 | Can be sorted: Newest first (the default), Oldest first, Highest amount first or Lowest amount first. The amount is My expenses, the user's own share, not Total paid. Equal amounts are newest first. The order covers all matching expenses, not just the ones loaded so far, and does not change the totals of LIST-3. It stays when the period, categories or search change. The app opens on Newest first, and logout returns to it **[New]**. | R1 |
 
 ### 4.7 Analysis screen
 
